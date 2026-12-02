@@ -64,7 +64,7 @@ Pass the three illuminated checkpoint frames in sequence and reach **EXIT / EXTR
 2. **Pressure shutter:** hold Shift with an extinguisher, or bring two fans to drive the mechanism continuously.
 3. **Wind lift:** hold Space with an umbrella to catch the air, or use a fridge as the counterweight.
 
-The barriers remain solid until the appropriate mechanism is active. A moving cross-traffic crusher guards the middle sector. Green field-repair kits restore integrity and pressure when needed. Finish with a faster time, more rescued cargo or higher integrity to improve your salvage rating.
+The complete rig is confined inside the dashed road edges, including mounted cargo and airborne movement. Touching an edge stops outward travel without boundary damage. The barriers remain solid until the appropriate mechanism is active. A moving cross-traffic crusher guards the middle sector. Green field-repair kits restore integrity and pressure when needed. Finish with a faster time, more rescued cargo or higher integrity to improve your salvage rating.
 
 ## Random salvage and level progression
 

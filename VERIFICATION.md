@@ -1,10 +1,10 @@
 # Verification
 
-Build: **JUNKBOUND 0.4.0**. Tested on 2 December 2026.
+Build: **JUNKBOUND 0.4.1**. Tested on 2 December 2026.
 
 ## Automated checks
 
-`npm test` passes **39 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
+`npm test` passes **40 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
 
 - Contact must be within 0.18 game units of fitted convex surfaces. Tests cover front, rear, left, right, top, underside, chassis yaw, all prop Euler axes, part-on-part chains, no-overlap correction, exact detach pose and the empty corner around a round fan cage.
 - Underbody cargo increases ground clearance; the collision footprint and center of mass follow actual mounts. Tests check solid loose-prop contact windows, directional fan forces, lever-arm torque, pressure recovery, jump/glide, gates, repairs, hazards and timeout.
@@ -18,13 +18,17 @@ Build: **JUNKBOUND 0.4.0**. Tested on 2 December 2026.
 | Result | Level 1 | Level 2 |
 | --- | ---: | ---: |
 | Seed | 14 | 557566288 |
-| Time | 83.525 / 180 s | 45.408 / 175 s |
-| Integrity | 94 | 100 |
-| Distance | 98.855 | 92.912 |
-| Contact welds | 8 | 4 |
-| Crusher hits | 1 | 0 |
+| Time | 65.342 / 180 s | 45.475 / 175 s |
+| Integrity | 86.647 | 100 |
+| Distance | 93.036 | 89.406 |
+| Contact welds | 10 | 5 |
+| Crusher hits | 3 | 0 |
 
-The test verifies different layouts/seeds, successful next-level advancement, reduced time limit, preserved score and actual part-on-part welds. Campaign score after both clears: **7,530**. The recorded data is emitted as `SEEDED_INPUT_ONLY_EVIDENCE`.
+The test verifies different layouts/seeds, successful next-level advancement, reduced time limit, preserved score and actual part-on-part welds. Campaign score after both clears: **7,983**. The recorded data is emitted as `SEEDED_INPUT_ONLY_EVIDENCE`.
+
+## Dashed-lane boundary
+
+The playable horizontal limits share the rendered line geometry: the inner edges at x = ±6.14. Every physics step constrains the entire current hull, including rotating mounted cargo and airborne movement. Outward horizontal velocity is canceled without a bounce or boundary damage. Dedicated tests cover sustained edge driving, rotating cargo and airborne boosts. The two-level input-only test checks every frame and recorded zero lane violations in both clears. Its controller uses normal leaf detachment when a large rig gets stuck.
 
 ## Browser inspection
 

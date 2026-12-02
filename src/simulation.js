@@ -1,8 +1,8 @@
 // Deterministic arcade physics for a small wheeled creature built from scrap.
 // Rendering, audio and input devices are intentionally outside this module.
-import {createLevel,normalizeSeed} from './levels.js?v=0.4.0';
-import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter} from './attachments.js?v=0.4.0';
-export {getAttachmentCandidate} from './attachments.js?v=0.4.0';
+import {createLevel,normalizeSeed} from './levels.js?v=0.4.1';
+import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter} from './attachments.js?v=0.4.1';
+export {getAttachmentCandidate} from './attachments.js?v=0.4.1';
 export const PARTS=Object.freeze({
   fan:Object.freeze({type:'fan',name:'Desk Fan',mass:2.4,color:'#7fb6ac',description:'Adds constant thrust. Mount it off-center and the whole contraption pulls to one side.'}),
   extinguisher:Object.freeze({type:'extinguisher',name:'Fire Extinguisher',mass:4,color:'#bb563e',description:'Hold BOOST to spend pressure on a powerful burst. Pressure recovers when you coast.'}),
@@ -11,6 +11,7 @@ export const PARTS=Object.freeze({
 });
 export const WORLD=Object.freeze({
   bounds:Object.freeze({minX:-22,maxX:22,minZ:-79,maxZ:31}),
+  laneBounds:Object.freeze({minX:-6.14,maxX:6.14}),
   obstacles:Object.freeze(Array.from({length:6},(_,i)=>Object.freeze({id:'container-'+(i+1),x:i%2?15:-15,z:18-i*16,y:0,w:5.2,d:9.5,h:3.1}))),
   start:Object.freeze({x:0,z:20}),
   gates:Object.freeze([
@@ -66,6 +67,12 @@ export function createSimulation(options={}){
   const counts=()=>{const c={fan:0,extinguisher:0,umbrella:0,fridge:0};for(const p of state.attached)if(p.type!=='umbrella'||!p.canopyLocked||p.lockedCanopyOpen)c[p.type]++;return c;};
   const updateScore=()=>{state.totalScore=state.campaignScore=campaignBase+state.stats.score;};
   const updateMass=()=>{state.mass=BASE_MASS+state.attached.reduce((sum,p)=>sum+PARTS[p.type].mass,0);const com={x:0,y:BASE_MASS*.3,z:0};for(const p of state.attached){const center=partMassCenter(p),mass=PARTS[p.type].mass;for(const axis of ['x','y','z'])com[axis]+=center[axis]*mass;}for(const axis of ['x','y','z'])com[axis]/=state.mass;state.centerOfMass=com;state.hull=rigFootprint(state);state.hullRadius=state.hull.radius;state.clearance=Math.max(CLEARANCE,-rigVerticalBounds(state).minY+.01);updateScore();};
+  function constrainLane(){
+    state.hull=rigFootprint(state);state.hullRadius=state.hull.radius;
+    const lane=WORLD.laneBounds,hull=state.hull,min=lane.minX-hull.minX+.005,max=lane.maxX-hull.maxX-.005;
+    if(state.position.x<min){state.position.x=min;state.velocity.x=Math.max(0,state.velocity.x);}
+    if(state.position.x>max){state.position.x=max;state.velocity.x=Math.min(0,state.velocity.x);}
+  }
   function refreshGateStates(input={}){
     for(let i=0;i<state.checkpoints.length;i++){const status=state.gateStates[i],requirement=gateRequirement(state,i,input);status.ready=requirement.ready;status.passed=state.checkpoints[i].passed;if(status.ready||i!==state.checkpointIndex)status.blocked=false;state.checkpoints[i].ready=status.ready;}
     const index=state.checkpointIndex,gate=state.checkpoints[index],requirement=gateRequirement(state,index,input);
@@ -79,9 +86,10 @@ export function createSimulation(options={}){
     const nearest=candidate.pickup,normal=candidate.contact.normal;
     const side=Math.abs(normal.y)>.6?(normal.y>0?'top':'bottom'):Math.abs(normal.x)>Math.abs(normal.z)?(normal.x<0?'left':'right'):(normal.z<0?'front':'back');
     const part={id:nearest.id,type:nearest.type,side,position:{...candidate.position},rotation:{...candidate.rotation},contact:{...candidate.contact,point:{...candidate.contact.point},normal:{...normal}}};
+    const proposed=rigFootprint({...state,attached:[...state.attached,part]});if(proposed.maxX-proposed.minX>WORLD.laneBounds.maxX-WORLD.laneBounds.minX-.01){const message='This assembly is too wide for the marked lane.';emit('notice',message);return {ok:false,message};}
     const parent=state.attached.find(p=>p.id===part.contact.parentId);
     if(parent?.type==='umbrella'&&!parent.canopyLocked){parent.canopyLocked=true;parent.lockedCanopyOpen=!!(state.canopyOpen||state.gliding||parent.open);}
-    nearest.collected=true;state.attached.push(part);state.stats.partsAttached++;state.stats.score+=80;updateMass();refreshGateStates();
+    nearest.collected=true;state.attached.push(part);state.stats.partsAttached++;state.stats.score+=80;updateMass();constrainLane();refreshGateStates();
     const message=PARTS[part.type].name+' welded to '+(parent?PARTS[parent.type].name:'the chassis')+'.';
     const result={ok:true,message,part,worldPoint:{...candidate.worldPoint},contact:part.contact,pickupId:nearest.id,mass:state.mass};emit('attach',message,result);return result;
   }
@@ -164,7 +172,7 @@ export function createSimulation(options={}){
     collideContainers(oldX,oldZ);
     resolveLooseContacts(state);
     const b=WORLD.bounds,hull=state.hull;let bounced=false;
-    if(state.position.x<b.minX-hull.minX+.03){state.position.x=b.minX-hull.minX+.03;state.velocity.x=Math.abs(state.velocity.x)*.22;bounced=true;}if(state.position.x>b.maxX-hull.maxX-.03){state.position.x=b.maxX-hull.maxX-.03;state.velocity.x=-Math.abs(state.velocity.x)*.22;bounced=true;}
+    constrainLane();
     if(state.position.z>b.maxZ-hull.maxZ-.03){state.position.z=b.maxZ-hull.maxZ-.03;state.velocity.z=-Math.abs(state.velocity.z)*.22;bounced=true;}if(state.position.z<b.minZ-hull.minZ+.03){state.position.z=b.minZ-hull.minZ+.03;state.velocity.z=Math.abs(state.velocity.z)*.22;bounced=true;}
     if(bounced)recordCollision(horizontalSpeed,'yard-fence');
     for(const status of state.gateStates)status.blocked=false;
@@ -180,6 +188,7 @@ export function createSimulation(options={}){
     const targetRoll=clamp(-turn*horizontalSpeed*.032+fanImbalance*.055+state.centerOfMass.x*.16,-.38,.38)/(1+c.fridge*.35);state.roll+=(targetRoll-state.roll)*(1-Math.exp(-7*dt));
     const ahead=terrainHeight(state.position.x+frontX*.5,state.position.z+frontZ*.5),behind=terrainHeight(state.position.x-frontX*.5,state.position.z-frontZ*.5);state.pitch+=(clamp(Math.atan2(behind-ahead,1)+state.centerOfMass.z*.055,-.5,.5)-state.pitch)*(1-Math.exp(-8*dt));
     state.stats.distance+=Math.hypot(state.position.x-oldX,state.position.z-oldZ);state.stats.maxSpeed=Math.max(state.stats.maxSpeed,Math.hypot(state.velocity.x,state.velocity.z));
+    constrainLane();
     const gate=state.checkpoints[state.checkpointIndex];
     if(gate&&state.gateStates[state.checkpointIndex].ready&&state.position.z<=gate.z+.5&&Math.abs(state.position.x-gate.x)<=gate.width/2){gate.passed=true;state.checkpointIndex++;state.checkpoint=state.checkpointIndex;state.stats.gatesPassed++;state.stats.score+=300;state.energy=Math.min(100,state.energy+20);state.health=Math.min(100,state.health+8);emit('checkpoint',gate.name+' cleared.',{index:state.checkpointIndex,gate:{...gate},total:state.checkpoints.length});}
     else if(gate&&state.position.z<gate.z-4&&state.time>=gateHint){gateHint=state.time+7;emit('notice','Line up with the next green checkpoint.');}

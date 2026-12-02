@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {WORLD,terrainHeight,hazardPose} from './simulation.js?v=0.4.0';
+import {WORLD,terrainHeight,hazardPose} from './simulation.js?v=0.4.1';
 
 // Daylight workshop art direction. Layout and moving collision volumes are
 // shared with simulation; only authored scenery and presentation live here.
@@ -22,7 +22,7 @@ export function createEnvironment(scene){
  const concrete=new T.CanvasTexture(canvas);concrete.colorSpace=T.SRGBColorSpace;concrete.wrapS=concrete.wrapT=T.RepeatWrapping;concrete.repeat.set(8,18);textures.push(concrete);m.floor.map=concrete;
  function surface(width,paint=false){const rows=[...new Set([...Array.from({length:225},(_,i)=>32-i*.5),-46.001])].sort((a,b)=>b-a),cols=paint?25:93,positions=[],uv=[],indices=[],colors=[];rows.forEach((z,r)=>{for(let c=0;c<cols;c++){const x=-width/2+c*width/(cols-1);positions.push(x,terrainHeight(x,z)+(paint?.012:0),z);uv.push((x+23)/46,(z+80)/112);if(paint){const color=new T.Color(z>-5?'#719b83':z>-29?'#ba8b5c':'#678caa');color.toArray(colors,colors.length);}if(r<rows.length-1&&c<cols-1){const a=r*cols+c,b=a+cols;indices.push(a,a+1,b,a+1,b+1,b);}}});const geo=own(new T.BufferGeometry());geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();let material=m.floor;if(paint){material=mat('#ffffff');material.vertexColors=true;geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));}const o=mesh(geo,material);o.name=paint?'SectorPaintRoad':'PhysicsMatchedRampRoad';o.receiveShadow=true;return o;}
  surface(46);surface(11.8,true);
- for(const x of [-6.2,6.2])for(let z=26;z>-74;z-=4)box(m.white,x,terrainHeight(x,z)+.022,z,.12,.025,2.5);
+ for(const x of [WORLD.laneBounds.minX-.06,WORLD.laneBounds.maxX+.06])for(let z=26;z>-74;z-=4)box(m.white,x,terrainHeight(x,z)+.022,z,.12,.025,2.5);
  // Bold directional arrows and inspection stripes follow the actual ramp.
  const arrow=new T.Shape();arrow.moveTo(-.2,-.9);arrow.lineTo(.2,-.9);arrow.lineTo(.2,.1);arrow.lineTo(.75,.1);arrow.lineTo(0,1);arrow.lineTo(-.75,.1);arrow.lineTo(-.2,.1);arrow.closePath();const arrowGeo=own(new T.ShapeGeometry(arrow));for(const z of [17,7,-12,-32,-59]){const o=mesh(arrowGeo,m.white);o.rotation.x=-Math.PI/2;o.position.set(0,terrainHeight(0,z)+.035,z);}
  for(const gate of WORLD.gates)for(let i=-5;i<=5;i++)box(i%2?m.yellow:m.navy,i*1.04,terrainHeight(i,gate.z+1.2)+.025,gate.z+1.2,.72,.028,.45);
