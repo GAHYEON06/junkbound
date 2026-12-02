@@ -63,9 +63,11 @@ The barriers remain solid until the appropriate mechanism is active. A moving cr
 
 ## Visual direction
 
-An original industrial dusk setting: corrugated shipping containers with ribs and locking bars, a gantry crane, pipe runs, workshop bays, cable reels, grime-painted wet pavement, lane markings, inspection lights, steam and dust. The small mechanical character has a treaded wheel, hub bolts, suspension, illuminated eyes, serial plates and visible functional attachments.
+An original sunlit salvage workshop with matte concrete, sage/ochre/blue route sectors, grouped storage bins and workstations, a pitched sorting shed, a pressure hall and a curved lift hangar. The cream/teal/orange vehicle uses rounded powder-coated forms, a welding-mask face with a large amber optic and chunky tread. The title screen is a compact yard sign and game menu; in-play information is kept in a task panel, timer and clear integrity/pressure bars.
 
-The renderer uses physically based materials, a local reflection rig, tone mapping, shadow maps, instanced scenery and generated material maps. The character has painted wear, seams, wiring, detailed suspension, eye blinks and steering glances. Fans spin, umbrella ribs fold, extinguisher controls and jets react to pressure, and a fridge door rattles on bumps. Sector machinery includes an animated sorting conveyor, pressure piston, welding sparks and wind turbines. Welding sparks, boost plumes, tire dust, impact response and a restrained multisampled bloom/color pass connect the visuals to actual gameplay. Low graphics bypasses post-processing and shadows.
+Fans spin, umbrella ribs fold, extinguisher controls and jets react to pressure, and the fridge door rattles on bumps. Gate arms, a cross-traffic crusher and turbines follow gameplay state. Welding sparks, boost plumes, tire dust and impact response support the action. Low graphics bypasses post-processing and shadows. Detailed loose parts outside the nearby course area are culled to reduce rendering work.
+
+The released-game reference review and original design rules are documented in [ART_DIRECTION.md](ART_DIRECTION.md). Reference-game art and models are not included.
 
 All scenery and part models are authored in code; all material maps and signs are generated locally. No remote fonts, analytics, account system, API keys or external service requests are used by the game.
 

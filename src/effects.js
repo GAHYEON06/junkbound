@@ -28,8 +28,8 @@ export function createPostProcessing(renderer){
   uniform sampler2D tScene;uniform vec2 resolution;uniform float time;uniform float boost;varying vec2 vUv;
   void main(){vec2 px=1.0/resolution;vec3 c=texture2D(tScene,vUv).rgb;vec3 bloom=vec3(0.);
    for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){vec3 tap=texture2D(tScene,vUv+vec2(float(x),float(y))*px*3.0).rgb;bloom+=max(vec3(0.),tap-vec3(1.0));}
-   c+=bloom*.035;vec2 q=vUv-.5;float vig=1.-dot(q,q)*.34;c*=vig;
-   c=mix(c,c*vec3(.97,1.025,1.04),.22);float grain=fract(sin(dot(vUv*resolution+time,vec2(12.9898,78.233)))*43758.5453)-.5;c+=grain*.006;
+   c+=bloom*.035;vec2 q=vUv-.5;float vig=1.-dot(q,q)*.12;c*=vig;
+   c=mix(c,c*vec3(1.02,1.0,.98),.22);float grain=fract(sin(dot(vUv*resolution+time,vec2(12.9898,78.233)))*43758.5453)-.5;c+=grain*.001;
    c+=vec3(.015,.035,.035)*boost*dot(q,q);gl_FragColor=vec4(c,1.);
    #include <tonemapping_fragment>
    #include <colorspace_fragment>

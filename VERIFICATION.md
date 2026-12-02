@@ -1,6 +1,6 @@
 # Verification
 
-Build: **JUNKBOUND 0.2.0**. Tested on 2 December 2026.
+Build: **JUNKBOUND 0.3.0**. Tested on 2 December 2026.
 
 ## Simulation
 
@@ -16,7 +16,7 @@ The CPU tests check the entire route to extraction. A complete run using only ma
 
 The final standalone HTML was served over HTTP and independently opened in the browser. Its WebGL scene and E welding rendered correctly. Help opening/closing and Q dropping were also checked in the regular build. Direct `file://` launch was not verified.
 
-The 0.2 graphics pass was inspected in a real browser: worn part models, expressive character, animated conveyor, new sector hints and particle/post-process effects rendered. No shader compilation errors were observed. Geometry/state checks also verified umbrella open/close, pressure jets, repeated attach/drop resource reuse, shared crusher pose, repair visibility and pause freeze. Render telemetry is available as a read-only canvas data attribute for debugging; a single CPU render duration is not presented as a GPU frame-rate benchmark.
+The 0.3 graphics pass was inspected in a real browser: the sunlit matte workshop, painted course, rounded original models, compact menu and clearer HUD rendered. No shader compilation errors were observed. Geometry/state checks also verified umbrella open/close, pressure jets, repeated attach/drop resource reuse, shared crusher pose, repair visibility and pause freeze. Render telemetry is available as a read-only canvas data attribute for debugging; a single CPU render duration is not presented as a GPU frame-rate benchmark.
 
 ## Packaging
 

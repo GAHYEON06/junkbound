@@ -1,365 +1,75 @@
-import * as THREE from 'three';
-import { terrainHeight, WORLD } from './simulation.js';
-import * as course from './simulation.js';
+import * as T from 'three';
+import {WORLD,terrainHeight,hazardPose} from './simulation.js';
 
-// All scenery is original geometry and generated paint. The playable lane is
-// intentionally unobstructed; movement and checkpoint collisions belong to sim.
-export function createEnvironment(scene) {
-  let seed = 90713;
-  const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-  const root = new THREE.Group(); root.name = 'JunkboundSalvageWorks'; scene.add(root);
-  const previous = { background: scene.background, fog: scene.fog, environment: scene.environment };
-  scene.background = new THREE.Color('#081620'); scene.fog = new THREE.FogExp2('#152a33', .012);
-  const textures = [], materials = [], geometries = [], batches = new Map();
-  const track = texture => { textures.push(texture); return texture; };
-
-  function canvasTexture(kind, color, size = 512) {
-    const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
-    const g = canvas.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, size, size);
-    for (let i = 0; i < 16000; i++) {
-      const n = Math.floor(55 + random() * 130);
-      g.fillStyle = `rgba(${n},${n},${n},${kind === 'ground' ? .13 : .075})`;
-      g.fillRect(random() * size, random() * size, .4 + random() * 3.5, .4 + random() * 2);
-    }
-    for (let i = 0; i < 42; i++) {
-      const x = random() * size, y = random() * size, r = 4 + random() * 60;
-      const stain = g.createRadialGradient(x, y, 0, x, y, r);
-      stain.addColorStop(0, kind === 'ground' ? 'rgba(2,15,20,.4)' : 'rgba(60,27,10,.22)'); stain.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = stain; g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    if (kind === 'metal') {
-      for (let i = 0; i < 110; i++) { const y = random() * size; g.strokeStyle = i % 3 ? '#e6d9b111' : '#101b212b'; g.lineWidth = random() + .3; g.beginPath(); g.moveTo(0, y); g.lineTo(size, y + (random() - .5) * 4); g.stroke(); }
-      for (let i = 0; i < 120; i++) { const x = random() * size, y = random() * size; g.fillStyle = '#1c282b70'; g.fillRect(x, y, random() * 14 + 2, random() * 3 + .3); g.fillStyle = '#caa97435'; g.fillRect(x, y + 1, 1 + random() * 8, .7); }
-    } else {
-      g.strokeStyle = '#09141865'; g.lineWidth = 1.1;
-      for (let i = 0; i < 9; i++) { let x = random() * size, y = random() * size; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 12; j++) { x += (random() - .5) * 20; y += random() * 14; g.lineTo(x, y); } g.stroke(); }
-    }
-    const texture = track(new THREE.CanvasTexture(canvas)); texture.colorSpace = THREE.SRGBColorSpace;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.anisotropy = 4; return texture;
-  }
-
-  const floorMap = canvasTexture('ground', '#344247'), metalMap = canvasTexture('metal', '#b9bdaf'), wallMap = canvasTexture('wall', '#727a77');
-  floorMap.repeat.set(9, 21);
-  const material = (color, metalness = .15, roughness = .75, map = null, emissive = null) => {
-    const m = new THREE.MeshStandardMaterial({ color, metalness, roughness, map, ...(emissive ? { emissive, emissiveIntensity: 2.1 } : {}) }); materials.push(m); return m;
-  };
-  const m = {
-    ground: material('#8d9e9f', .5, .37, floorMap), concrete: material('#94a3a0', .12, .85, wallMap),
-    dark: material('#162a32', .72, .49, metalMap), steel: material('#71878a', .78, .4, metalMap),
-    rust: material('#927258', .55, .72, metalMap), teal: material('#457e7d', .5, .54, metalMap),
-    orange: material('#b27646', .45, .59, metalMap), blue: material('#43697c', .5, .58, metalMap),
-    yellow: material('#d6b56b', .25, .67), black: material('#0e1b20', .1, .82),
-    rubber: material('#172024', .08, .9), wood: material('#786d50', .06, .96, wallMap),
-    warm: material('#ffcf86', .15, .28, null, '#ff9b3e'), cold: material('#b9f3f4', .15, .23, null, '#40b8cb'),
-    ready: material('#8ce6bd', .18, .3, null, '#259a66'), stop: material('#e48564', .18, .4, null, '#a73b23'),
-  };
-  const boxGeometry = new THREE.BoxGeometry(1, 1, 1), cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 12), sphereGeometry = new THREE.SphereGeometry(1, 8, 5);
-  geometries.push(boxGeometry, cylinderGeometry, sphereGeometry);
-  function add(kind, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0) {
-    const key = `${kind}:${mat.uuid}`; if (!batches.has(key)) batches.set(key, { geometry: kind === 'cylinder' ? cylinderGeometry : kind === 'sphere' ? sphereGeometry : boxGeometry, material: mat, items: [] });
-    batches.get(key).items.push({ x, y, z, sx, sy, sz, rx, ry, rz });
-  }
-  const box = (mat, x, y, z, sx, sy, sz, ry = 0, rz = 0) => add('box', mat, x, y, z, sx, sy, sz, 0, ry, rz);
-  const cylinder = (mat, x, y, z, r, h, rx = 0, rz = 0) => add('cylinder', mat, x, y, z, r, h, r, rx, 0, rz);
-  const beam = (a, b, width, mat) => {
-    const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b), center = start.clone().add(end).multiplyScalar(.5), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize()), e = new THREE.Euler().setFromQuaternion(q);
-    add('box', mat, center.x, center.y, center.z, width, start.distanceTo(end), width, e.x, e.y, e.z);
-  };
-
-  // Broad wet paving with narrow inset drainage channels and worn lane paint.
-  box(m.ground, 0, -.13, -23, 46, .24, 106);
-  // The rendered road samples the exact simulation terrain. A duplicated row
-  // immediately beyond the launch edge preserves its abrupt three-meter drop.
-  const rows = [...new Set([...Array.from({ length: 213 }, (_, i) => 30 - i * .5), -46.001])].sort((a, b) => b - a);
-  const columns = 53, roadPositions = [], roadUV = [], roadIndices = [];
-  rows.forEach((z, row) => {
-    for (let column = 0; column < columns; column++) {
-      const x = -13 + column * .5;
-      roadPositions.push(x, terrainHeight(x, z) + .004, z); roadUV.push((x + 23) / 46, (z + 76) / 106);
-      if (row < rows.length - 1 && column < columns - 1) { const a = row * columns + column, b = a + columns; roadIndices.push(a, a + 1, b, a + 1, b + 1, b); }
-    }
-  });
-  const roadGeometry = new THREE.BufferGeometry(); roadGeometry.setAttribute('position', new THREE.Float32BufferAttribute(roadPositions, 3)); roadGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(roadUV, 2)); roadGeometry.setIndex(roadIndices); roadGeometry.computeVertexNormals(); geometries.push(roadGeometry);
-  const road = new THREE.Mesh(roadGeometry, m.ground); road.name = 'PhysicsMatchedRampRoad'; road.receiveShadow = true; road.castShadow = true; root.add(road);
-  for (const x of [-22.5, 22.5]) box(m.concrete, x, .12, -23, .9, .38, 106);
-  for (const x of [-7.2, 7.2]) {
-    box(m.black, x, -.002, -23, .24, .018, 105);
-    for (let z = 26; z > -76; z -= .65) box(m.steel, x, .012, z, .27, .025, .07);
-  }
-  for (let z = 25; z > -73; z -= 4.4) for (const x of [-5.5, 5.5]) { const pitch = -Math.atan2(terrainHeight(x, z + .1) - terrainHeight(x, z - .1), .2); add('box', m.yellow, x, terrainHeight(x, z) + .012, z, .1, .013, 2.3, pitch); }
-  for (const z of [-1, -25, -49]) for (let i = 0; i < 7; i++) { const x = -3.6 + i * 1.2; box(m.yellow, x, terrainHeight(x, z) + .012, z, .65, .015, .16); }
-  for (let i = 0; i < 16; i++) { const x = (i % 2 ? -1 : 1) * (8.2 + random() * 12), z = 27 - random() * 101; box(m.dark, x, .012, z, 1.2 + random() * 2.8, .018, .55 + random() * 2, random() * .4); }
-
-  function sign(text, x, y, z, width = 5, color = '#e5d7b3', angle = 0, background = '#172a30') {
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d');
-    g.fillStyle = background; g.fillRect(0, 0, 1024, 256); g.strokeStyle = color; g.lineWidth = 5; g.strokeRect(12, 12, 1000, 232);
-    g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${text.length > 20 ? 48 : text.length > 13 ? 62 : 86}px monospace`; g.fillText(text, 512, 133);
-    const texture = track(new THREE.CanvasTexture(c)); texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshBasicMaterial({ map: texture }); materials.push(material);
-    const geometry = new THREE.PlaneGeometry(width, width / 4); geometries.push(geometry); const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, y, z); mesh.rotation.y = angle; root.add(mesh); return mesh;
-  }
-
-  function hazard(x, y, z, width, angle = 0) {
-    box(m.yellow, x, y, z, width, .22, .16, angle);
-    for (let n = 0; n < width / .52; n++) { const dx = -width / 2 + n * .52 + .18; box(m.black, x + Math.cos(angle) * dx, y, z - Math.sin(angle) * dx - .09, .23, .24, .02, angle, -.35); }
-  }
-
-  function container(x, z, color, index, stacked = false, dimensions = {}) {
-    const height = dimensions.h ?? 3.1, y = (dimensions.y ?? 0) + height / 2 + (stacked ? height : 0), w = dimensions.w ?? 5.2, length = dimensions.d ?? 9.5;
-    box(color, x, y, z, w, height, length); box(m.dark, x, y - height / 2, z, w + .16, .2, length + .2);
-    for (let j = 0; j < 22; j++) { const zz = z - length / 2 + .24 + j * .43; for (const side of [-1, 1]) box(color, x + side * (w / 2 + .035), y, zz, .085, 2.86, .11); }
-    for (let j = 0; j < 12; j++) { const xx = x - w / 2 + .25 + j * .43; box(color, xx, y + 1.58, z, .12, .08, length - .3); }
-    for (const side of [-1, 1]) {
-      box(m.steel, x + side * 2.43, y, z + length / 2 + .05, .14, 3, .12);
-      box(m.dark, x + side * 1.2, y, z + length / 2 + .07, 2.22, 2.9, .08);
-      box(color, x + side * 1.2, y, z + length / 2 + .13, 2.13, 2.78, .065);
-      cylinder(m.steel, x + side * 1.2, y, z + length / 2 + .21, .035, 2.5);
-      for (const dy of [-1, 1]) for (const dx of [-2.45, 2.45]) box(m.rust, x + dx, y + dy * 1.38, z + side * 4.7, .23, .26, .23);
-      for (let j = 0; j < 7; j++) add('sphere', m.steel, x + side * 2.42, y - 1.2 + j * .4, z + length / 2 + .15, .028, .028, .028);
-    }
-    sign(`JB / ${String(2800 + index)}`, x, y + .6, z + length / 2 + .22, 2.4, '#d6d3b8');
-    hazard(x, y - 1.12, z + length / 2 + .23, 3.8);
-  }
-  const colors = [m.teal, m.orange, m.blue];
-  WORLD.obstacles.forEach((obstacle, i) => { container(obstacle.x, obstacle.z, colors[i % 3], i, false, obstacle); if (i === 1 || i === 4) container(obstacle.x + .25, obstacle.z - .2, colors[(i + 1) % 3], i + 8, true, obstacle); });
-
-  // Factory bays frame the route, without closing off the center passage.
-  for (const side of [-1, 1]) {
-    const x = side * 22;
-    box(m.concrete, x, 4.9, -36, 2.1, 10, 39); box(m.dark, x - side * 1.1, 7.2, -36, .15, 2.1, 37);
-    box(m.steel, x, 10.1, -36, 2.8, .35, 40);
-    for (let z = -18; z > -55; z -= 5.8) {
-      box(m.rust, x - side * 1.24, 4.5, z, .24, 9.1, .3);
-      box(m.cold, x - side * 1.21, 7.3, z - 2.5, .05, .9, 1.8);
-      box(m.black, x - side * 1.2, 2.5, z - 2.8, .06, 4.5, 4.7);
-      for (let dy = .6; dy < 4.8; dy += .28) box(m.steel, x - side * 1.27, dy, z - 2.8, .1, .035, 4.4);
-    }
-    cylinder(m.rust, side * 19, 3.7, -42, .4, 7.4);
-    cylinder(m.steel, side * 19, 7.5, -42, .59, .18);
-    cylinder(m.steel, side * 19, 1.2, -42, .6, .18);
-    for (const y of [6.3, 6.9]) { cylinder(m.steel, side * 19, y, -31, .17, 28, Math.PI / 2); for (const z of [-21, -31, -41]) cylinder(m.rust, side * 19, y, z, .25, .15, Math.PI / 2); }
-  }
-  sign('SALVAGE / RECLAMATION', -20.85, 9.1, -31, 8.7, '#d3c6a1', Math.PI / 2);
-  sign('AUTHORIZED CREW ONLY', 20.85, 5.5, -29, 6.2, '#91ced0', -Math.PI / 2);
-
-  // Checkpoint gantries: high crossbars and lateral piers leave all physics gates
-  // and the full six-meter player corridor to the simulation module.
-  const checkpointZ = [-4, -28, -52];
-  checkpointZ.forEach((z, i) => {
-    for (const x of [-8.3, 8.3]) {
-      box(m.concrete, x, .65, z, 1.05, 1.3, 1.1); box(m.dark, x, 4.2, z, .38, 7.2, .4);
-      box(m.yellow, x, 1.4, z + .24, .45, .3, .03); box(m.cold, x, 4.8, z + .24, .08, 1.7, .035);
-      box(m.warm, x, 7.4, z, .65, .12, .7);
-    }
-    box(m.steel, 0, 7.9, z, 17.1, .48, .55); box(m.dark, 0, 8.25, z, 17.3, .12, .7);
-    for (let x = -7; x < 8; x += 1.7) beam([x, 7.7, z], [x + 1.2, 8.3, z], .07, m.rust);
-    sign(`SECTOR ${String(i + 1).padStart(2, '0')} / ${['SORTING', 'ASSEMBLY', 'OUTBOUND'][i]}`, 0, 7.85, z + .31, 6.2, '#d5d7bd');
-  });
-  // Oversized floor symbols and authored roadside tools establish a different
-  // visual task in each sector, beyond changing a number above the same gate.
-  sign('01 / SORT + WELD', -10, 3.8, 10, 5.4, '#e0b877');
-  sign('02 / PRESSURE TEST', 10.1, 4.4, -18, 5.4, '#acd9d8');
-  sign('03 / WIND + EXTRACTION', -10.1, 5.7, -48, 6.3, '#9fd6bc');
-  const arrowShape = new THREE.Shape(); arrowShape.moveTo(-.25, -1.1); arrowShape.lineTo(.25, -1.1); arrowShape.lineTo(.25, .15); arrowShape.lineTo(.8, .15); arrowShape.lineTo(0, 1.15); arrowShape.lineTo(-.8, .15); arrowShape.lineTo(-.25, .15); arrowShape.closePath();
-  const arrowGeometry = new THREE.ShapeGeometry(arrowShape); geometries.push(arrowGeometry);
-  for (const z of [16, -10, -32, -59]) { const arrow = new THREE.Mesh(arrowGeometry, m.yellow); arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, terrainHeight(0, z) + .016, z); root.add(arrow); }
-
-  // Inspection arms are real animated models. The simulation is the authority
-  // for opening/passing; update receives its state rather than guessing timing.
-  const gates = WORLD.gates.map((gate, i) => {
-    const assembly = new THREE.Group(); assembly.name = `InspectionArm-${gate.id}`; assembly.position.set(gate.x - gate.width / 2, terrainHeight(0, gate.z) + 1.35, gate.z + .7); root.add(assembly);
-    const boom = new THREE.Mesh(boxGeometry, m.yellow); boom.scale.set(gate.width, .21, .21); boom.position.x = gate.width / 2; assembly.add(boom);
-    const stripeMaterial = m.black, stripeCount = Math.ceil(gate.width / .8), stripeGeometry = new THREE.BoxGeometry(.3, .23, .225); geometries.push(stripeGeometry);
-    const stripes = new THREE.InstancedMesh(stripeGeometry, stripeMaterial, stripeCount); const stripeDummy = new THREE.Object3D();
-    for (let n = 0; n < stripeCount; n++) { stripeDummy.position.set(.3 + n * .8, 0, 0); stripeDummy.rotation.z = -.3; stripeDummy.updateMatrix(); stripes.setMatrixAt(n, stripeDummy.matrix); } assembly.add(stripes);
-    const housing = new THREE.Mesh(cylinderGeometry, m.dark); housing.rotation.x = Math.PI / 2; housing.scale.set(.31, .46, .31); assembly.add(housing);
-    const lamp = new THREE.Mesh(sphereGeometry, m.stop); lamp.scale.set(.14, .14, .14); lamp.position.set(gate.width - .2, .21, .1); assembly.add(lamp);
-    const interlock = new THREE.Group(); interlock.name = `InspectionInterlock-${gate.id}`; interlock.position.set(gate.x, terrainHeight(0, gate.z), gate.z + .7); root.add(interlock);
-    for (const y of [.45, 1.03]) { const rail = new THREE.Mesh(boxGeometry, m.stop); rail.scale.set(gate.barrierWidth ?? 42.6, .035, .035); rail.position.y = y; interlock.add(rail); }
-    return { id: gate.id, index: i, group: assembly, lamp, interlock, opening: 0 };
-  });
-
-  // Sorting sector: a continuous slatted belt, driven rollers, chain wheels,
-  // sloped steel legs and an irregular stream of scrap beside the safe road.
-  const beltTexture = canvasTexture('metal', '#46514e', 256); beltTexture.repeat.set(1, 7);
-  const beltMaterial = material('#6c7a76', .45, .73, beltTexture);
-  box(m.dark, -10.4, 1.15, 6.4, 3.2, .35, 10.2);
-  for (const x of [-12.05, -8.75]) box(m.orange, x, 1.45, 6.4, .17, .36, 10.7);
-  const beltGeometry = new THREE.PlaneGeometry(2.95, 9.6); geometries.push(beltGeometry); const belt = new THREE.Mesh(beltGeometry, beltMaterial); belt.rotation.x = -Math.PI / 2; belt.position.set(-10.4, 1.365, 6.4); root.add(belt);
-  for (const z of [1.8, 4.8, 8, 11]) for (const x of [-11.7, -9.1]) beam([x, 1.2, z], [x + (x < -10 ? -.5 : .5), .1, z], .14, m.steel);
-  const beltRollers = [];
-  for (const z of [1.35, 11.45]) { const roller = new THREE.Mesh(cylinderGeometry, m.rust); roller.rotation.z = Math.PI / 2; roller.scale.set(.28, 3.5, .28); roller.position.set(-10.4, 1.25, z); root.add(roller); beltRollers.push(roller); }
-  const conveyed = [];
-  for (let i = 0; i < 6; i++) { const geo = new THREE.DodecahedronGeometry(.22 + random() * .15, 0); geometries.push(geo); const piece = new THREE.Mesh(geo, i % 2 ? m.rust : m.steel); piece.position.set(-11.2 + random() * 1.6, 1.65, 2 + i * 1.5); piece.rotation.set(random(), random(), random()); root.add(piece); conveyed.push({ mesh: piece, phase: i / 6 }); }
-
-  // Loading sector: bolted compressed-air receivers with round end caps,
-  // protective hoops, valve wheels and a reciprocating maintenance piston.
-  const tankGeometry = new THREE.CapsuleGeometry(.68, 2.1, 5, 14); geometries.push(tankGeometry);
-  for (const z of [-17, -20.5]) { const tank = new THREE.Mesh(tankGeometry, m.teal); tank.rotation.z = Math.PI / 2; tank.position.set(11.4, 1.2, z); root.add(tank); for (const x of [10.4, 12.4]) { cylinder(m.steel, x, .33, z, .12, .65); const hoopGeo = new THREE.TorusGeometry(.73, .045, 5, 20); geometries.push(hoopGeo); const hoop = new THREE.Mesh(hoopGeo, m.steel); hoop.rotation.y = Math.PI / 2; hoop.position.set(x, 1.2, z); root.add(hoop); } cylinder(m.steel, 11.4, 2.05, z, .06, .5); }
-  const piston = new THREE.Mesh(cylinderGeometry, m.steel); piston.scale.set(.12, 1.5, .12); piston.position.set(9.3, 2, -22); root.add(piston); cylinder(m.orange, 9.3, .75, -22, .3, 1.5);
-
-  // Wind sector: curved turbine housings, central bearings and swept blades.
-  // Each turbine's four blades share a single instanced draw call.
-  const turbines = [];
-  for (const [x, z, side] of [[-10.4, -51, 1], [10.4, -57, -1]]) {
-    const group = new THREE.Group(); group.position.set(x, 4, z); group.rotation.y = side * Math.PI / 2; root.add(group);
-    const shroudGeometry = new THREE.TorusGeometry(1.55, .18, 7, 28); geometries.push(shroudGeometry); const shroud = new THREE.Mesh(shroudGeometry, m.steel); group.add(shroud);
-    const back = new THREE.Mesh(cylinderGeometry, m.dark); back.rotation.x = Math.PI / 2; back.scale.set(1.42, .35, 1.42); back.position.z = -.26; group.add(back);
-    const hub = new THREE.Mesh(sphereGeometry, m.rust); hub.scale.set(.28, .28, .28); hub.position.z = .1; group.add(hub);
-    const rotor = new THREE.Group(); rotor.position.z = .04; group.add(rotor);
-    const bladeShape = new THREE.Shape(); bladeShape.moveTo(.18, -.09); bladeShape.bezierCurveTo(.6, -.4, 1.25, -.32, 1.37, .12); bladeShape.lineTo(1.21, .31); bladeShape.bezierCurveTo(.83, .1, .53, .1, .2, .16); bladeShape.closePath();
-    const bladeGeometry = new THREE.ExtrudeGeometry(bladeShape, { depth: .035, bevelEnabled: false }); geometries.push(bladeGeometry); const blades = new THREE.InstancedMesh(bladeGeometry, m.teal, 4), bladeDummy = new THREE.Object3D();
-    for (let i = 0; i < 4; i++) { bladeDummy.rotation.z = i * Math.PI / 2; bladeDummy.updateMatrix(); blades.setMatrixAt(i, bladeDummy.matrix); } rotor.add(blades); turbines.push(rotor);
-    for (const dy of [-1, 1]) beam([x - .8, 0, z], [x - .8, 4 + dy * 1.2, z], .16, m.orange);
-  }
-  // The obstacle volume and carriage animation come directly from physics.
-  // The teeth, flange plates and suspension make its motion legible at speed.
-  const hazardModels = (WORLD.hazards ?? []).map(hazard => {
-    const group = new THREE.Group(); group.name = `CourseHazard-${hazard.id}`; root.add(group);
-    const body = new THREE.Mesh(boxGeometry, m.orange); body.scale.set(hazard.w, hazard.h - .45, hazard.d - .15); body.position.y = hazard.h / 2 + .12; group.add(body);
-    for (const y of [.65, hazard.h - .1]) { const flange = new THREE.Mesh(boxGeometry, m.dark); flange.scale.set(hazard.w + .2, .21, hazard.d + .12); flange.position.y = y; group.add(flange); }
-    const toothGeometry = new THREE.ConeGeometry(.25, .55, 4); geometries.push(toothGeometry); const teeth = new THREE.InstancedMesh(toothGeometry, m.steel, 12), td = new THREE.Object3D();
-    for (let i = 0; i < 12; i++) { td.position.set(-hazard.w / 2 + .32 + (i % 6) * (hazard.w - .64) / 5, .28, (i < 6 ? -1 : 1) * (hazard.d / 2 - .26)); td.rotation.z = Math.PI; td.updateMatrix(); teeth.setMatrixAt(i, td.matrix); } group.add(teeth);
-    const cheekGeometry = new THREE.BoxGeometry(.19, 1.2, .03); geometries.push(cheekGeometry); const cheeks = new THREE.InstancedMesh(cheekGeometry, m.yellow, 5), cd = new THREE.Object3D();
-    for (let i = 0; i < 5; i++) { cd.position.set(-1 + i * .5, hazard.h / 2, hazard.d / 2 + .015); cd.rotation.z = -.36; cd.updateMatrix(); cheeks.setMatrixAt(i, cd.matrix); } group.add(cheeks);
-    const piston = new THREE.Mesh(cylinderGeometry, m.steel); piston.scale.set(.11, 1.7, .11); piston.position.y = hazard.h + .8; group.add(piston);
-    const lamp = new THREE.Mesh(sphereGeometry, m.stop); lamp.scale.set(.16, .16, .16); lamp.position.set(0, hazard.h + .2, hazard.d / 2); group.add(lamp);
-    const height = hazard.y + hazard.h + 2;
-    for (const x of [-10.5, 10.5]) { box(m.dark, x, height / 2, hazard.z, .34, height, .55); box(m.concrete, x, .3, hazard.z, 1, .6, 1); }
-    box(m.steel, hazard.x, height, hazard.z, 22, .4, .62);
-    sign('CAUTION / CROSS-TRAFFIC PRESS', 0, height + .65, hazard.z + .4, 7.7, '#e2b47b');
-    return { definition: hazard, group, lamp };
-  });
-  const repairModels = (WORLD.repairs ?? []).map(repair => {
-    const group = new THREE.Group(); group.name = `RepairKit-${repair.id}`; group.position.set(repair.x, terrainHeight(repair.x, repair.z) + .45, repair.z); root.add(group);
-    const body = new THREE.Mesh(boxGeometry, m.teal); body.scale.set(.75, .55, .42); group.add(body);
-    const rim = new THREE.Mesh(boxGeometry, m.dark); rim.scale.set(.79, .09, .46); rim.position.y = .13; group.add(rim);
-    const cross = new THREE.InstancedMesh(boxGeometry, m.ready, 2), d = new THREE.Object3D();
-    d.position.set(0, 0, .22); d.scale.set(.35, .09, .025); d.updateMatrix(); cross.setMatrixAt(0, d.matrix); d.scale.set(.09, .35, .025); d.updateMatrix(); cross.setMatrixAt(1, d.matrix); group.add(cross);
-    const handleGeometry = new THREE.TorusGeometry(.13, .035, 5, 12, Math.PI); geometries.push(handleGeometry); const handle = new THREE.Mesh(handleGeometry, m.steel); handle.position.y = .29; group.add(handle);
-    const ringGeometry = new THREE.RingGeometry(.55, .6, 24); geometries.push(ringGeometry); const ringMaterial = new THREE.MeshBasicMaterial({ color: '#86dfb0', transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false }); materials.push(ringMaterial); const ring = new THREE.Mesh(ringGeometry, ringMaterial); ring.rotation.x = -Math.PI / 2; ring.position.y = -.43; group.add(ring);
-    return { id: repair.id, group, ring, baseY: group.position.y };
-  });
-  // Exit is visibly distinct from the three utilitarian inspection gantries.
-  for (const x of [-7.7, 7.7]) { box(m.concrete, x, 4.7, -67, 1.2, 9.4, 2); box(m.cold, x, 4.8, -65.97, .13, 7.3, .035); }
-  box(m.dark, 0, 9.35, -67, 16.3, 1, 2); sign('FREEDOM IS BUILT', 0, 9.4, -65.97, 10, '#c1f4e5');
-  sign('EXIT', 0, 6.7, -68, 4.8, '#b0f4d5', 0, '#18332f');
-
-  // Gantry crane, cross bracing and suspended hook: a strong distant silhouette.
-  for (const z of [-42, -51]) for (const x of [-18.5, -13.5]) { box(m.orange, x, 10.5, z, .52, 21, .52); box(m.dark, x, .3, z, 1.2, .6, 1.7); }
-  for (const z of [-42, -51]) for (let y = 2; y < 20; y += 3) { beam([-18.5, y, z], [-13.5, y + 3, z], .1, m.rust); beam([-13.5, y, z], [-18.5, y + 3, z], .1, m.rust); }
-  for (const x of [-18.5, -13.5]) box(m.orange, x, 21, -36, .5, .7, 32);
-  for (let z = -50; z < -20; z += 3) { beam([-18.5, 21, z], [-13.5, 21, z + 3], .1, m.dark); beam([-13.5, 21, z], [-18.5, 21, z + 3], .1, m.dark); }
-  box(m.orange, -16, 20.1, -23.5, 4.1, 1.1, 3); box(m.black, -15.1, 20, -21.95, 1.7, .55, .06);
-  for (const x of [-16.3, -15.7]) cylinder(m.dark, x, 15.1, -23.5, .028, 9);
-  cylinder(m.yellow, -16, 10.35, -23.5, .4, .55); const hookGeo = new THREE.TorusGeometry(.36, .085, 6, 14, Math.PI * 1.5); geometries.push(hookGeo); const hook = new THREE.Mesh(hookGeo, m.steel); hook.position.set(-15.8, 9.86, -23.5); root.add(hook);
-
-  function reel(x, z, angle = 0) {
-    const centerY = 1.1;
-    cylinder(m.rust, x, centerY, z, .85, 1.3, 0, Math.PI / 2); for (const dx of [-.69, .69]) cylinder(m.wood, x + dx, centerY, z, 1.1, .14, 0, Math.PI / 2);
-    for (let i = 0; i < 9; i++) { const geometry = new THREE.TorusGeometry(.81, .055, 5, 20); geometries.push(geometry); const mesh = new THREE.Mesh(geometry, m.black); mesh.rotation.y = Math.PI / 2; mesh.position.set(x - .52 + i * .13, centerY, z); root.add(mesh); }
-    for (const dx of [-.55, .55]) box(m.wood, x + dx, .12, z, .27, .24, 1.6, angle);
-  }
-  reel(10.4, 12); reel(-10.8, -13); reel(12, -58);
-  for (let i = 0; i < 17; i++) {
-    const x = (i % 2 ? -1 : 1) * (9 + random() * 10), z = 23 - random() * 90;
-    if (i % 3 === 0) { cylinder(m.blue, x, .6, z, .4, 1.15); for (const y of [.15, 1]) cylinder(m.steel, x, y, z, .42, .065); cylinder(m.black, x, 1.19, z, .08, .025); }
-    else { const w = .6 + random() * .7; box(i % 2 ? m.rust : m.dark, x, .25, z, w, .42, 1.1, random()); box(m.steel, x + .2, .55, z, .08, .8, 1, random(), .7); }
-  }
-  for (let i = 0; i < 25; i++) { const x = (i % 2 ? -1 : 1) * (8.5 + random() * 12), z = 27 - random() * 100; add('sphere', i % 3 ? m.dark : m.rust, x, .1, z, .07 + random() * .18, .04 + random() * .1, .12 + random() * .25); }
-
-  // Warm pools and cold inspection lights establish a readable depth rhythm.
-  const practicalLights = [];
-  for (const [x, z, warm] of [[-8.4, 16, true], [8.4, -7, false], [-9, -22, true], [9, -42, false], [-8.4, -58, true], [8.3, -67, false]]) {
-    box(m.dark, x, 3.2, z, .15, 6.4, .15); box(m.steel, x, 6.5, z, 1.25, .3, .55); box(warm ? m.warm : m.cold, x, 6.32, z, 1.05, .055, .42);
-    const light = new THREE.PointLight(warm ? '#ffb56e' : '#74dfe7', warm ? 38 : 46, 15, 2); light.position.set(x, 5.8, z); root.add(light); practicalLights.push(light);
-  }
-  // Far factory masses: subdued enough that the playable yard stays prominent.
-  for (let i = 0; i < 16; i++) {
-    const x = -48 + i * 6.5, h = 8 + random() * 16, z = -84 - random() * 13;
-    box(m.dark, x, h / 2 - 1, z, 5 + random() * 4, h, 9);
-    for (let y = 3; y < h; y += 3) for (const xx of [-1.6, 0, 1.6]) if (random() > .45) box(random() > .7 ? m.warm : m.blue, x + xx, y, z + 4.55, .7, .65, .035);
-    if (i % 4 === 0) { cylinder(m.dark, x, h + 3, z, .7, 8); cylinder(m.rust, x, h + 7, z, .88, .25); }
-  }
-
-  // One instance per material/primitive, rather than one draw call per rivet.
-  const dummy = new THREE.Object3D(); let instanceCount = 0;
-  for (const batch of batches.values()) {
-    const inst = new THREE.InstancedMesh(batch.geometry, batch.material, batch.items.length); inst.name = 'SalvageDetailBatch';
-    batch.items.forEach((p, i) => { dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(p.rx, p.ry, p.rz); dummy.scale.set(p.sx, p.sy, p.sz); dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix); });
-    inst.castShadow = inst.receiveShadow = true; inst.computeBoundingSphere(); root.add(inst); instanceCount += batch.items.length;
-  }
-
-  // The application owns its key/fill lights and reflection environment. Only
-  // local inspection lamps are authored here, avoiding doubled exposure.
-  const skyCanvas = document.createElement('canvas'); skyCanvas.width = 1024; skyCanvas.height = 512; const skyBrush = skyCanvas.getContext('2d'), skyGradient = skyBrush.createLinearGradient(0, 0, 0, 512);
-  skyGradient.addColorStop(0, '#0c1a2a'); skyGradient.addColorStop(.4, '#476170'); skyGradient.addColorStop(.52, '#bc8a64'); skyGradient.addColorStop(.6, '#263d46'); skyGradient.addColorStop(1, '#101f28'); skyBrush.fillStyle = skyGradient; skyBrush.fillRect(0, 0, 1024, 512);
-  const skyMap = track(new THREE.CanvasTexture(skyCanvas)); skyMap.mapping = THREE.EquirectangularReflectionMapping; skyMap.colorSpace = THREE.SRGBColorSpace; scene.background = skyMap;
-
-  const puffCanvas = document.createElement('canvas'); puffCanvas.width = puffCanvas.height = 128; const pg = puffCanvas.getContext('2d'), puff = pg.createRadialGradient(64, 64, 1, 64, 64, 64); puff.addColorStop(0, 'rgba(159,203,209,.28)'); puff.addColorStop(.5, 'rgba(139,179,189,.09)'); puff.addColorStop(1, 'rgba(140,180,190,0)'); pg.fillStyle = puff; pg.fillRect(0, 0, 128, 128); const puffMap = track(new THREE.CanvasTexture(puffCanvas));
-  const steam = [];
-  for (const [x, z] of [[-10, 3], [11, -20], [-10, -46], [12, -62]]) {
-    const mat = new THREE.SpriteMaterial({ map: puffMap, transparent: true, opacity: .3, depthWrite: false }); materials.push(mat);
-    const s = new THREE.Sprite(mat); s.position.set(x, 2, z); s.scale.set(3, 6, 1); root.add(s); steam.push({ sprite: s, x, z, phase: random() * 6 });
-  }
-  // Four vent mouths are separate meshes because particles were created after
-  // the main geometry batches were finalized.
-  for (const p of steam) { const vent = new THREE.Mesh(cylinderGeometry, m.steel); vent.position.set(p.x, .4, p.z); vent.scale.set(.3, .8, .3); root.add(vent); }
-  // A side workshop throws a controlled arc and short ballistic sparks onto a
-  // real welding bench. It never obscures the road or flashes the full screen.
-  box(m.steel, -8.7, 1.1, 8, 1.7, .12, 1.25);
-  for (const x of [-9.35, -8.05]) for (const z of [7.55, 8.45]) box(m.dark, x, .53, z, .09, 1.06, .09);
-  box(m.rust, -8.65, 1.29, 8, .7, .23, .4, .3);
-  const torchPosition = new THREE.Vector3(-8.35, 1.43, 8.05), weldingArc = new THREE.PointLight('#8cddff', 0, 6, 2); weldingArc.position.copy(torchPosition); root.add(weldingArc);
-  const arcMaterial = new THREE.MeshBasicMaterial({ color: '#d5f6ff' }); materials.push(arcMaterial); const arc = new THREE.Mesh(sphereGeometry, arcMaterial); arc.scale.set(.055, .055, .055); arc.position.copy(torchPosition); root.add(arc);
-  const sparkCount = 26, sparkPositions = new Float32Array(sparkCount * 3), sparkGeometry = new THREE.BufferGeometry(); sparkGeometry.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3)); geometries.push(sparkGeometry);
-  const sparkMaterial = new THREE.PointsMaterial({ color: '#ffc78a', size: .035, transparent: true, opacity: .9, depthWrite: false }); materials.push(sparkMaterial); const sparks = new THREE.Points(sparkGeometry, sparkMaterial); root.add(sparks);
-  const particleCount = 300, particlePositions = new Float32Array(particleCount * 3);
-  for (let i = 0; i < particleCount; i++) particlePositions.set([(random() - .5) * 41, .5 + random() * 12, 28 - random() * 105], i * 3);
-  const particlesGeo = new THREE.BufferGeometry(); particlesGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3)); geometries.push(particlesGeo);
-  const particleMaterial = new THREE.PointsMaterial({ color: '#acced7', size: .026, transparent: true, opacity: .42, depthWrite: false }); materials.push(particleMaterial); const particles = new THREE.Points(particlesGeo, particleMaterial); root.add(particles);
-
-  // Thin drooping power lines, kept well clear of the walking lane.
-  const wirePoints = [];
-  for (const side of [-1, 1]) for (let z = 20; z > -63; z -= 18) {
-    for (let i = 0; i < 16; i++) for (const t of [i / 16, (i + 1) / 16]) wirePoints.push(new THREE.Vector3(side * 9.3, 7.1 - Math.sin(t * Math.PI) * .85, z - t * 18));
-  }
-  const wiresGeo = new THREE.BufferGeometry().setFromPoints(wirePoints); geometries.push(wiresGeo); const wireMaterial = new THREE.LineBasicMaterial({ color: '#14232a' }); materials.push(wireMaterial); root.add(new THREE.LineSegments(wiresGeo, wireMaterial));
-  root.updateMatrixWorld(true);
-
-  let lastCourseTime = 0;
-  return {
-    root, checkpointZ, groundBounds: { minX: -23, maxX: 23, minZ: -76, maxZ: 30 }, instanceCount,
-    terrainHeight,
-    update(dt, time, state) {
-      const t = Number.isFinite(state?.time) ? state.time : time, reset = t < lastCourseTime, motionDt = state?.phase === 'paused' ? 0 : Math.max(0, dt); lastCourseTime = t;
-      particles.position.x = Math.sin(t * .08) * .25;
-      for (const p of steam) { p.sprite.position.set(p.x + Math.sin(t * .35 + p.phase) * .4, 2.5 + Math.sin(t * .3 + p.phase) * .7, p.z); p.sprite.material.rotation = Math.sin(t * .15 + p.phase) * .11; p.sprite.material.opacity = .21 + Math.sin(t * .4 + p.phase) * .06; }
-      hook.rotation.z = Math.sin(t * .6) * .065;
-      beltTexture.offset.y = -(t * .18) % 1;
-      for (const roller of beltRollers) roller.rotation.set(0, t * 2.4, Math.PI / 2);
-      for (const p of conveyed) { p.mesh.position.z = 1.8 + ((t * .65 + p.phase * 9.2) % 9.2); p.mesh.position.y = 1.65 + Math.sin(t * 3 + p.phase * 10) * .02; }
-      piston.position.y = 1.9 + Math.sin(t * 2.3) * .43;
-      turbines.forEach((rotor, i) => { rotor.rotation.z = t * (i ? -5.5 : 4.9); });
-      for (const gate of gates) {
-        const status = state?.gateStates?.find(g => g.id === gate.id) ?? state?.checkpoints?.[gate.index], open = Boolean(status?.ready || status?.passed);
-        const target = open ? 1 : 0; gate.opening = reset ? target : THREE.MathUtils.lerp(gate.opening, target, 1 - Math.exp(-motionDt * 9));
-        gate.group.rotation.z = gate.opening * Math.PI * .48; gate.lamp.material = open ? m.ready : m.stop; gate.interlock.visible = !open;
-      }
-      for (const h of hazardModels) {
-        const pose = course.hazardPose ? course.hazardPose(h.definition, t) : h.definition;
-        h.group.position.set(pose.x, pose.y, pose.z); h.lamp.scale.setScalar(.14 + Math.sin(t * 8) * .025);
-      }
-      for (const kit of repairModels) { const status = state?.repairs?.find(r => r.id === kit.id); kit.group.visible = !status?.collected; kit.group.position.y = kit.baseY + Math.sin(t * 2.3) * .065; kit.ring.material.opacity = .38 + Math.sin(t * 3) * .13; }
-      const arcOn = Math.sin(t * 2.2) > .22; weldingArc.intensity = arcOn ? 15 + Math.sin(t * 73) * 3 : 0; arc.visible = arcOn; sparkMaterial.opacity = arcOn ? .9 : 0;
-      for (let i = 0; i < sparkCount; i++) { const life = (t * 1.9 + i * .137) % 1, a = i * 2.399; sparkPositions[i * 3] = torchPosition.x + Math.cos(a) * life * 1.25; sparkPositions[i * 3 + 1] = torchPosition.y + life * 1.8 - life * life * 2.5; sparkPositions[i * 3 + 2] = torchPosition.z + Math.sin(a) * life * .9; } sparkGeometry.attributes.position.needsUpdate = true;
-      // Small, restrained electrical fluctuation at one workshop, not a full
-      // scene strobe. Other inspection lights remain steady for readability.
-      practicalLights[0].intensity = 38 + Math.sin(t * 17) * Math.sin(t * 31) * 2;
-    },
-    dispose() {
-      scene.remove(root); for (const g of new Set(geometries)) g.dispose(); for (const mat of new Set(materials)) mat.dispose(); for (const tex of new Set(textures)) tex.dispose();
-      scene.background = previous.background; scene.fog = previous.fog; scene.environment = previous.environment;
-    },
-  };
+// Daylight workshop art direction. Layout and moving collision volumes are
+// shared with simulation; only authored scenery and presentation live here.
+export function createEnvironment(scene){
+ const root=new T.Group();root.name='SunlitSalvageWorkshop';scene.add(root);
+ const previous={background:scene.background,fog:scene.fog};
+ scene.fog=new T.FogExp2('#b8d3d5',.0045);
+ const geometries=[],materials=[],textures=[],batches=new Map();
+ const mat=(color,roughness=.88,metalness=0)=>{const m=new T.MeshStandardMaterial({color,roughness,metalness});materials.push(m);return m;};
+ const m={cream:mat('#ece5d3'),floor:mat('#b4b7a6'),teal:mat('#398b86'),tealLight:mat('#a7cec0'),orange:mat('#db7945'),orangeLight:mat('#eac29c'),navy:mat('#344f58'),dark:mat('#45565a'),yellow:mat('#e6bb58'),white:mat('#faf1d7'),wood:mat('#b39b72'),rubber:mat('#4d5958'),steel:mat('#9daaa6',.68,.13),green:mat('#65ae85'),red:mat('#bf6450')};
+ const cube=new T.BoxGeometry(1,1,1),cylinder=new T.CylinderGeometry(1,1,1,12),sphere=new T.SphereGeometry(1,10,6);geometries.push(cube,cylinder,sphere);
+ function instance(kind,material,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0){const key=kind+material.uuid;if(!batches.has(key))batches.set(key,{geometry:kind==='cyl'?cylinder:kind==='ball'?sphere:cube,material,items:[]});batches.get(key).items.push({x,y,z,sx,sy,sz,rx,ry,rz});}
+ const box=(a,x,y,z,w,h,d,ry=0)=>instance('box',a,x,y,z,w,h,d,0,ry);
+ const cyl=(a,x,y,z,r,h,rx=0,rz=0)=>instance('cyl',a,x,y,z,r,h,r,rx,0,rz);
+ function mesh(geometry,material,parent=root){const o=new T.Mesh(geometry,material);parent.add(o);return o;}
+ function own(g){geometries.push(g);return g;}
+ function beam(a,b,w,material){const start=new T.Vector3(...a),end=new T.Vector3(...b),q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),end.clone().sub(start).normalize()),e=new T.Euler().setFromQuaternion(q),p=start.add(end).multiplyScalar(.5);instance('box',material,p.x,p.y,p.z,w,a.reduce((n,v,i)=>n+(v-b[i])**2,0)**.5,w,e.x,e.y,e.z);}
+ // A few larger wear marks, not a noisy texture on every object.
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=512;const g=canvas.getContext('2d');g.fillStyle='#dedfcf';g.fillRect(0,0,512,512);g.strokeStyle='#c6cabb';g.lineWidth=1;for(let p=0;p<=512;p+=128){g.beginPath();g.moveTo(p,0);g.lineTo(p,512);g.moveTo(0,p);g.lineTo(512,p);g.stroke();}
+ const concrete=new T.CanvasTexture(canvas);concrete.colorSpace=T.SRGBColorSpace;concrete.wrapS=concrete.wrapT=T.RepeatWrapping;concrete.repeat.set(8,18);textures.push(concrete);m.floor.map=concrete;
+ function surface(width,paint=false){const rows=[...new Set([...Array.from({length:225},(_,i)=>32-i*.5),-46.001])].sort((a,b)=>b-a),cols=paint?25:93,positions=[],uv=[],indices=[],colors=[];rows.forEach((z,r)=>{for(let c=0;c<cols;c++){const x=-width/2+c*width/(cols-1);positions.push(x,terrainHeight(x,z)+(paint?.012:0),z);uv.push((x+23)/46,(z+80)/112);if(paint){const color=new T.Color(z>-5?'#719b83':z>-29?'#ba8b5c':'#678caa');color.toArray(colors,colors.length);}if(r<rows.length-1&&c<cols-1){const a=r*cols+c,b=a+cols;indices.push(a,a+1,b,a+1,b+1,b);}}});const geo=own(new T.BufferGeometry());geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();let material=m.floor;if(paint){material=mat('#ffffff');material.vertexColors=true;geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));}const o=mesh(geo,material);o.name=paint?'SectorPaintRoad':'PhysicsMatchedRampRoad';o.receiveShadow=true;return o;}
+ surface(46);surface(11.8,true);
+ for(const x of [-6.2,6.2])for(let z=26;z>-74;z-=4)box(m.white,x,terrainHeight(x,z)+.022,z,.12,.025,2.5);
+ // Bold directional arrows and inspection stripes follow the actual ramp.
+ const arrow=new T.Shape();arrow.moveTo(-.2,-.9);arrow.lineTo(.2,-.9);arrow.lineTo(.2,.1);arrow.lineTo(.75,.1);arrow.lineTo(0,1);arrow.lineTo(-.75,.1);arrow.lineTo(-.2,.1);arrow.closePath();const arrowGeo=own(new T.ShapeGeometry(arrow));for(const z of [17,7,-12,-32,-59]){const o=mesh(arrowGeo,m.white);o.rotation.x=-Math.PI/2;o.position.set(0,terrainHeight(0,z)+.035,z);}
+ for(const gate of WORLD.gates)for(let i=-5;i<=5;i++)box(i%2?m.yellow:m.navy,i*1.04,terrainHeight(i,gate.z+1.2)+.025,gate.z+1.2,.72,.028,.45);
+ function sign(text,x,y,z,width,color='#344f58',bg='#faf1d7',angle=0){const c=document.createElement('canvas');c.width=1024;c.height=256;const ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,1024,256);ctx.fillStyle=color;ctx.font='900 132px Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,140);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;textures.push(texture);const material=new T.MeshBasicMaterial({map:texture});materials.push(material);const o=mesh(own(new T.PlaneGeometry(width,width/4)),material);o.position.set(x,y,z);o.rotation.y=angle;return o;}
+ // Exact six obstacle volumes. Broad panels, corner castings and restrained
+ // corrugation replace photoreal grunge and tiny repeated rivet noise.
+ WORLD.obstacles.forEach((o,i)=>{const a=i%3===0?m.teal:i%3===1?m.orange:m.cream;box(a,o.x,o.y+o.h/2,o.z,o.w,o.h,o.d);for(const side of [-1,1]){box(m.navy,o.x+side*(o.w/2-.08),o.y+o.h/2,o.z,.16,o.h+.08,o.d+.05);for(let n=0;n<12;n++)box(a,o.x+side*(o.w/2+.04),o.y+o.h/2,o.z-o.d/2+.45+n*(o.d-.9)/11,.09,o.h-.3,.15);}for(const y of [.1,o.h-.1])box(m.white,o.x,o.y+y,o.z+o.d/2+.05,o.w-.2,.12,.08);for(const x of [-.65,.65])cyl(m.steel,o.x+x,o.y+o.h/2,o.z+o.d/2+.1,.035,o.h-.4);});
+ // Staged architectural landmarks: sorting shed, power hall, lifting hangar.
+ function roof(x,z,w,d,h,material){const shape=new T.Shape();shape.moveTo(-w/2,0);shape.lineTo(0,2);shape.lineTo(w/2,0);shape.lineTo(w/2,-.18);shape.lineTo(-w/2,-.18);shape.closePath();const o=mesh(own(new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false})),material);o.position.set(x,h,z-d/2);o.castShadow=true;return o;}
+ function workshop(x,z,w,d,h,accent,pitched=true){box(m.cream,x,h/2,z,w,h,d);box(accent,x,h*.18,z+d/2+.05,w,.85,.1);for(let j=0;j<3;j++){const xx=x-w/2+1.3+j*(w-2.6)/2;box(m.navy,xx,h*.58,z+d/2+.07,1.6,1.8,.08);box(m.tealLight,xx,h*.65,z+d/2+.12,1.35,1.2,.04);box(m.white,xx,h*.65,z+d/2+.16,.06,1.25,.04);}if(pitched)roof(x,z,w+.7,d+.7,h+.3,accent);}
+ workshop(-18,4,8,11,5,m.teal);sign('SORTING',-18,4.5,9.64,6.2);
+ workshop(18,-22,8,15,6,m.orange);sign('POWER',18,5.2,-14.35,5.2);
+ // Curved hangar roof is an actual half-cylinder arch with open front.
+ const arch=new T.Shape();arch.absarc(0,0,5.3,0,Math.PI,false);arch.lineTo(-4.9,0);arch.absarc(0,0,4.9,Math.PI,0,true);arch.closePath();const hangarRoof=mesh(own(new T.ExtrudeGeometry(arch,{depth:15,bevelEnabled:false})),m.teal);hangarRoof.position.set(-17,4,-64);hangarRoof.castShadow=true;for(const x of [-22.1,-11.9])box(m.cream,x,2,-56.5,.45,4,15);sign('LIFT',-17,5.5,-48.8,4.4);
+ // Intentional loading stalls, material bins and one tool station per zone.
+ for(const z of [19,5,-16,-38,-61]){for(const x of [-10.2,10.2]){box(m.white,x,.02,z,5,.025,.1);box(m.white,x-2.5,.02,z-2.1,.1,.025,4.2);}}
+ for(const [x,z,a]of [[-10.5,12,m.orange],[10.8,-23,m.teal],[-10.4,-57,m.cream]]){box(a,x,.55,z,2.6,1.1,2);box(m.navy,x,1.12,z,2.8,.12,2.2);for(let i=0;i<5;i++)instance('ball',m.steel,x-.85+i*.42,1.23,z+(i%2?.25:-.2),.23,.15,.4);for(const dx of [-1,1])cyl(m.rubber,x+dx,.2,z,.2,.15,Math.PI/2);}
+ const torus=own(new T.TorusGeometry(.72,.1,6,20));for(const [x,z]of [[-9.5,8],[-11,8],[10.5,-31]]){cyl(m.wood,x,.85,z,.95,.1,0,Math.PI/2);cyl(m.wood,x+1,.85,z,.95,.1,0,Math.PI/2);for(let i=0;i<4;i++){const o=mesh(torus,m.navy);o.rotation.y=Math.PI/2;o.position.set(x+.2+i*.2,.85,z);}box(m.wood,x+.5,.12,z,1.4,.24,1.5);}
+ for(const [x,z]of [[-10,9],[10,-19],[-10,-55]]){box(m.wood,x,1.15,z,2.6,.18,1.2);for(const dx of [-1.1,1.1])box(m.teal,x+dx,.55,z,.15,1.1,.9);box(m.yellow,x-.5,1.45,z,.55,.45,.45);cyl(m.steel,x+.55,1.4,z,.2,.4);}
+ // Pressure vessels have round silhouettes and readable orange valve wheels.
+ const capsule=own(new T.CapsuleGeometry(.55,1.7,5,14));for(const z of [-17,-20]){const o=mesh(capsule,m.teal);o.rotation.z=Math.PI/2;o.position.set(10.5,1,z);for(const x of [9.7,11.3])box(m.navy,x,.3,z,.18,.6,.7);cyl(m.steel,10.5,1.8,z,.05,.5);const valve=mesh(own(new T.TorusGeometry(.22,.045,5,14)),m.orange);valve.position.set(10.5,2,z);valve.rotation.x=Math.PI/2;}
+ // Factory trusses frame the skyline, but do not span low over the route.
+ for(const side of [-1,1])for(const z of [-15,-33,-51]){const x=side*21;box(m.orange,x,5,z,.26,10,.26);beam([x-1.5,8,z],[x+1.5,10,z],.1,m.white);}
+ const gates=WORLD.gates.map((gate,i)=>{for(const x of [-8,8]){box(i===1?m.orange:m.teal,x,3.3,gate.z,.55,6.6,.65);box(m.cream,x,.4,gate.z,1,.8,1);}box(m.white,0,6.55,gate.z,16.6,.45,.7);sign(['SORTING','POWER','LIFT'][i],0,6.55,gate.z+.38,4.8);const arm=new T.Group();arm.name='InspectionArm-'+gate.id;arm.position.set(-gate.width/2,terrainHeight(0,gate.z)+1.25,gate.z+.7);root.add(arm);const boom=mesh(cube,m.yellow,arm);boom.position.x=gate.width/2;boom.scale.set(gate.width,.19,.19);const stripes=new T.InstancedMesh(cube,m.navy,12),d=new T.Object3D();for(let j=0;j<12;j++){d.position.set((j+.5)*gate.width/12,0,0);d.scale.set(.28,.22,.21);d.rotation.z=-.3;d.updateMatrix();stripes.setMatrixAt(j,d.matrix);}arm.add(stripes);const interlock=new T.Group();interlock.name='InspectionInterlock-'+gate.id;root.add(interlock);const rail=mesh(cube,m.red,interlock);rail.scale.set(gate.barrierWidth??42.6,.035,.035);rail.position.set(0,terrainHeight(0,gate.z)+.6,gate.z+.7);return {id:gate.id,index:i,arm,interlock,opening:0};});
+ // The crane is a deliberate large silhouette, not a field of repeated boxes.
+ for(const x of [12,19]){box(m.yellow,x,8,-56,.5,16,.5);for(let y=1;y<14;y+=3)beam([12,y,-56],[19,y+3,-56],.11,m.white);}box(m.yellow,15.5,16,-49,8,.65,19);for(const x of [12,19])cyl(m.navy,x,10.3,-43,.026,11);const hook=mesh(own(new T.TorusGeometry(.38,.1,7,16,Math.PI*1.5)),m.orange);hook.position.set(15.5,4.7,-43);
+ const hazards=(WORLD.hazards??[]).map(h=>{const group=new T.Group();group.name='CourseHazard-'+h.id;root.add(group);const body=mesh(cube,m.orange,group);body.scale.set(h.w,h.h-.5,h.d);body.position.y=h.h/2+.15;const lip=mesh(cube,m.navy,group);lip.scale.set(h.w+.15,.3,h.d+.1);lip.position.y=.65;const toothGeo=own(new T.ConeGeometry(.25,.55,4)),teeth=new T.InstancedMesh(toothGeo,m.white,6),d=new T.Object3D();for(let i=0;i<6;i++){d.position.set(-h.w/2+.3+i*(h.w-.6)/5,.275,.7);d.rotation.z=Math.PI;d.updateMatrix();teeth.setMatrixAt(i,d.matrix);}group.add(teeth);box(m.yellow,0,h.h+2,h.z,22,.4,.65);for(const x of [-10.5,10.5])box(m.teal,x,(h.h+2)/2,h.z,.3,h.h+2,.5);return {definition:h,group};});
+ const turbines=[];const fanGeo=own(new T.TorusGeometry(1.3,.15,6,24));for(const x of [-9.5,9.5]){const group=new T.Group();group.position.set(x,3.8,-54);group.rotation.y=x<0?Math.PI/2:-Math.PI/2;root.add(group);mesh(fanGeo,m.cream,group);const hub=mesh(sphere,m.orange,group);hub.scale.set(.25,.25,.25);const rotor=new T.Group();group.add(rotor);const blades=new T.InstancedMesh(cube,m.teal,4),d=new T.Object3D();for(let i=0;i<4;i++){const a=i*Math.PI/2;d.position.set(Math.cos(a)*.7,Math.sin(a)*.7,0);d.rotation.z=a+.3;d.scale.set(1.1,.28,.06);d.updateMatrix();blades.setMatrixAt(i,d.matrix);}rotor.add(blades);turbines.push(rotor);}
+ const repairs=(WORLD.repairs??[]).map(r=>{const group=new T.Group();group.name='RepairKit-'+r.id;group.position.set(r.x,terrainHeight(r.x,r.z)+.45,r.z);root.add(group);const body=mesh(cube,m.green,group);body.scale.set(.7,.5,.45);const cross=new T.InstancedMesh(cube,m.white,2),d=new T.Object3D();for(let i=0;i<2;i++){d.position.set(0,0,.235);d.scale.set(i?.1:.35,i?.35:.1,.025);d.updateMatrix();cross.setMatrixAt(i,d.matrix);}group.add(cross);return {id:r.id,group,baseY:group.position.y};});
+ // Grouped planting softens industrial edges and gives the route a scale cue.
+ for(const [x,z]of [[-21,21],[21,-8],[-21,-38],[21,-69]]){cyl(m.orange,x,.45,z,.65,.9);for(let i=0;i<4;i++)instance('ball',m.green,x+(i%2?.3:-.3),1.1+(i%3)*.3,z+(i<2?.25:-.25),.38,.55,.38);}
+ // Rear intake and low perimeter rails close the composition when the rig
+ // turns around. They sit outside the unchanged simulation bounds.
+ box(m.cream,0,1.1,31.8,46,2.2,.5);box(m.teal,0,.37,31.5,46,.58,.12);box(m.teal,0,2.3,31.8,46,.18,.72);
+ for(const x of [-5.6,5.6]){box(m.teal,x,2.85,31.48,.5,5.7,.65);box(m.yellow,x,.55,31.08,.65,1.1,.1);}
+ box(m.cream,0,5.65,31.5,11.7,.5,.85);box(m.navy,0,2.5,31.48,10.7,5,.14);
+ for(let y=.25;y<5;y+=.31)box(m.tealLight,0,y,31.36,10.4,.22,.06);
+ sign('INTAKE',0,5.65,31.03,4.3,'#faf1d7','#398b86',Math.PI);
+ for(const x of [-17.8,17.8]){box(m.orange,x,1.95,31.46,2.4,.5,.12);box(m.white,x,2.7,31.5,.35,.55,.12);}
+ for(const x of [-22.6,22.6]){box(m.cream,x,.35,-24,.55,.7,114);box(m.teal,x,.77,-24,.65,.14,114);for(const y of [1.2,1.7])box(m.teal,x,y,-24,.11,.1,114);for(let z=31;z>=-80;z-=5.5)box(m.teal,x,1.22,z,.13,1.45,.13);}
+ const dummy=new T.Object3D();let instanceCount=0;for(const batch of batches.values()){const o=new T.InstancedMesh(batch.geometry,batch.material,batch.items.length);batch.items.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(p.rx,p.ry,p.rz);dummy.scale.set(p.sx,p.sy,p.sz);dummy.updateMatrix();o.setMatrixAt(i,dummy.matrix);});o.castShadow=o.receiveShadow=true;o.computeBoundingSphere();root.add(o);instanceCount+=batch.items.length;}
+ sign('EXIT',0,5.2,-67,5,'#faf1d7','#398b86');for(const x of [-8,8]){const post=mesh(cube,m.teal);post.position.set(x,3,-67);post.scale.set(.65,6,.65);}
+ // Background sky is painterly, broad and bright; no dark reflection map is set.
+ const sky=document.createElement('canvas');sky.width=1024;sky.height=512;const sg=sky.getContext('2d'),gradient=sg.createLinearGradient(0,0,0,512);gradient.addColorStop(0,'#82bdd5');gradient.addColorStop(.44,'#acd3dc');gradient.addColorStop(.57,'#bad8d6');gradient.addColorStop(1,'#b7cabd');sg.fillStyle=gradient;sg.fillRect(0,0,1024,512);sg.fillStyle='rgba(255,249,225,.6)';for(const [x,y,w,h]of [[130,100,170,25],[380,130,220,33],[720,85,190,28]]){sg.beginPath();sg.ellipse(x,y,w,h,0,0,Math.PI*2);sg.fill();}const skyMap=new T.CanvasTexture(sky);skyMap.mapping=T.EquirectangularReflectionMapping;skyMap.colorSpace=T.SRGBColorSpace;textures.push(skyMap);scene.background=skyMap;
+ root.updateMatrixWorld(true);let lastTime=0;
+ return {root,checkpointZ:WORLD.gates.map(g=>g.z),groundBounds:{minX:-23,maxX:23,minZ:-80,maxZ:32},terrainHeight,instanceCount,
+  update(dt,time,state){const t=Number.isFinite(state?.time)?state.time:time,reset=t<lastTime;lastTime=t;const step=state?.phase==='paused'?0:dt;for(const gate of gates){const s=state?.gateStates?.find(g=>g.id===gate.id)??state?.checkpoints?.[gate.index],open=Boolean(s?.ready||s?.passed);gate.opening=reset?Number(open):T.MathUtils.lerp(gate.opening,Number(open),1-Math.exp(-step*9));gate.arm.rotation.z=gate.opening*Math.PI*.48;gate.interlock.visible=!open;}for(const h of hazards){const p=hazardPose(h.definition,t);h.group.position.set(p.x,p.y,p.z);}for(const [i,fan]of turbines.entries())fan.rotation.z=t*(i?-3.5:3.5);hook.rotation.z=Math.sin(t*.7)*.06;for(const r of repairs){r.group.visible=!state?.repairs?.find(p=>p.id===r.id)?.collected;r.group.position.y=r.baseY+Math.sin(t*2)*.045;}},
+  dispose(){scene.remove(root);for(const g of new Set(geometries))g.dispose();for(const material of new Set(materials))material.dispose();for(const texture of textures)texture.dispose();scene.background=previous.background;scene.fog=previous.fog;}
+ };
 }
