@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {WORLD,terrainHeight,hazardPose} from './simulation.js?v=0.5.0';
+import {WORLD,terrainHeight,hazardPose} from './simulation.js?v=0.5.1';
 
 // Daylight workshop art direction. Layout and moving collision volumes are
 // shared with simulation; only authored scenery and presentation live here.

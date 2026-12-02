@@ -1,8 +1,8 @@
 // Deterministic arcade physics for a small wheeled creature built from scrap.
 // Rendering, audio and input devices are intentionally outside this module.
-import {createLevel,normalizeSeed} from './levels.js?v=0.5.0';
-import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter} from './attachments.js?v=0.5.0';
-export {getAttachmentCandidate} from './attachments.js?v=0.5.0';
+import {createLevel,normalizeSeed} from './levels.js?v=0.5.1';
+import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter,rigSupportHeight} from './attachments.js?v=0.5.1';
+export {getAttachmentCandidate} from './attachments.js?v=0.5.1';
 export const PARTS=Object.freeze({
   fan:Object.freeze({type:'fan',name:'Desk Fan',mass:2.4,color:'#7fb6ac',description:'Adds constant thrust. Mount it off-center and the whole contraption pulls to one side.'}),
   extinguisher:Object.freeze({type:'extinguisher',name:'Fire Extinguisher',mass:4,color:'#bb563e',description:'Hold BOOST to spend pressure on a powerful burst. Pressure recovers when you coast.'}),
@@ -89,7 +89,7 @@ export function createSimulation(options={}){
     const proposed=rigFootprint({...state,attached:[...state.attached,part]});if(proposed.maxX-proposed.minX>WORLD.laneBounds.maxX-WORLD.laneBounds.minX-.01){const message='This assembly is too wide for the marked lane.';emit('notice',message);return {ok:false,message};}
     const parent=state.attached.find(p=>p.id===part.contact.parentId);
     if(parent?.type==='umbrella'&&!parent.canopyLocked){parent.canopyLocked=true;parent.lockedCanopyOpen=!!(state.canopyOpen||state.gliding||parent.open);}
-    nearest.collected=true;state.attached.push(part);state.stats.partsAttached++;state.stats.score+=80;updateMass();constrainLane();refreshGateStates();
+    nearest.collected=true;state.attached.push(part);state.stats.partsAttached++;state.stats.score+=80;updateMass();constrainLane();settleSupport();refreshGateStates();
     const message=PARTS[part.type].name+' welded to '+(parent?PARTS[parent.type].name:'the chassis')+'.';
     const result={ok:true,message,part,worldPoint:{...candidate.worldPoint},contact:part.contact,pickupId:nearest.id,mass:state.mass};emit('attach',message,result);return result;
   }
@@ -131,12 +131,14 @@ export function createSimulation(options={}){
     }
   }
   function updateLoose(dt){for(const pickup of state.pickups)if(!pickup.collected&&pickup.dynamic){const pose=pickupPose(pickup);pickup.velocity.y-=17.5*dt;pose.position.y+=pickup.velocity.y*dt;const floor=terrainHeight(pose.position.x,pose.position.z)+pickupFloorOffset(pickup);if(pose.position.y<=floor){pose.position.y=floor;pickup.velocity.y=0;pickup.dynamic=false;}setPickupPose(pickup,pose);}}
+  function supportFloor(feet=state.position.y-state.clearance){return Math.max(rigSupportHeight(state,terrainHeight),surfaceHeight(state.position.x,state.position.z,feet)+state.clearance);}
+  function settleSupport(){const floor=supportFloor();if(state.position.y<floor){state.position.y=floor;state.velocity.y=Math.max(0,state.velocity.y);state.grounded=state.velocity.y<=.15;}}
   function physics(dt,input){
     updateLoose(dt);
     updateMass();
     const c=counts(),mass=state.mass,oldX=state.position.x,oldY=state.position.y,oldZ=state.position.z;
     const forward=clamp(finite(input.forward),-1,1),turn=clamp(finite(input.turn),-1,1),brake=!!input.brake;
-    const grounded=state.position.y<=surfaceHeight(oldX,oldZ,oldY-state.clearance)+state.clearance+.025&&state.velocity.y<=.15;
+    const grounded=state.position.y<=supportFloor(oldY-state.clearance)+.025&&state.velocity.y<=.15;
     state.grounded=grounded;
     const horizontalSpeed=Math.hypot(state.velocity.x,state.velocity.z),massResponse=Math.pow(BASE_MASS/mass,.65);
     const fanForce={x:0,y:0,z:0};let fanTorque=0;for(const part of state.attached)if(part.type==='fan'){const direction=transformDirection(part.rotation,{x:0,y:0,z:-1});fanForce.x+=direction.x;fanForce.y+=direction.y;fanForce.z+=direction.z;fanTorque+=part.position.x*direction.z-part.position.z*direction.x;}const fanImbalance=clamp(fanTorque,-1.5,1.5);
@@ -165,7 +167,7 @@ export function createSimulation(options={}){
     const gliding=!!input.jump&&c.umbrella>0&&!state.grounded&&state.velocity.y<0;state.gliding=gliding;
     state.velocity.y-=(gliding?4.5:17.5)*dt;if(gliding)state.velocity.y=Math.max(state.velocity.y,-2.1/Math.min(1.5,1+(c.umbrella-1)*.2));
     state.position.x+=state.velocity.x*dt;state.position.z+=state.velocity.z*dt;state.position.y+=state.velocity.y*dt;
-    const floor=surfaceHeight(state.position.x,state.position.z,Math.max(oldY,state.position.y)-state.clearance)+state.clearance;
+    const floor=supportFloor(Math.max(oldY,state.position.y)-state.clearance);
     if(state.position.y<=floor){const impact=-state.velocity.y;state.position.y=floor;state.velocity.y=0;state.grounded=true;state.gliding=false;if(!grounded&&impact>3.5){emit('land','Back on the wheels.',{impact});if(impact>9)loseHealth((impact-9)*2.8/(1+c.fridge*.3),'Hard landing.');}}
     else state.grounded=false;
     if(!state.grounded)state.stats.airTime+=dt;
@@ -189,6 +191,7 @@ export function createSimulation(options={}){
     const ahead=terrainHeight(state.position.x+frontX*.5,state.position.z+frontZ*.5),behind=terrainHeight(state.position.x-frontX*.5,state.position.z-frontZ*.5);state.pitch+=(clamp(Math.atan2(behind-ahead,1)+state.centerOfMass.z*.055,-.5,.5)-state.pitch)*(1-Math.exp(-8*dt));
     state.stats.distance+=Math.hypot(state.position.x-oldX,state.position.z-oldZ);state.stats.maxSpeed=Math.max(state.stats.maxSpeed,Math.hypot(state.velocity.x,state.velocity.z));
     constrainLane();
+    settleSupport();
     const gate=state.checkpoints[state.checkpointIndex];
     if(gate&&state.gateStates[state.checkpointIndex].ready&&state.position.z<=gate.z+.5&&Math.abs(state.position.x-gate.x)<=gate.width/2){gate.passed=true;state.checkpointIndex++;state.checkpoint=state.checkpointIndex;state.stats.gatesPassed++;state.stats.score+=300;state.energy=Math.min(100,state.energy+20);state.health=Math.min(100,state.health+8);emit('checkpoint',gate.name+' cleared.',{index:state.checkpointIndex,gate:{...gate},total:state.checkpoints.length});}
     else if(gate&&state.position.z<gate.z-4&&state.time>=gateHint){gateHint=state.time+7;emit('notice','Line up with the next green checkpoint.');}

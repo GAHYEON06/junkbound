@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSimulation,terrainHeight,WORLD,hazardPose,gateRequirement} from '../src/simulation.js';
-import {mountedWorldPose,pickupFloorOffset,setPickupPose,getAttachmentCandidate} from '../src/attachments.js';
+import {mountedWorldPose,pickupFloorOffset,setPickupPose,getAttachmentCandidate,PART_BOUNDS,transformDirection} from '../src/attachments.js';
 const step=(sim,seconds,input={})=>{for(let i=0;i<Math.round(seconds*120)&&sim.state.phase==='playing';i++)sim.update(1/120,input);};
 const clean=(seed=44)=>{const sim=createSimulation({seed});sim.start();sim.state.pickups=[];sim.update(1/120,{brake:true});return sim;};
 let fixtureId=0;
@@ -20,3 +20,30 @@ test('rotating cargo and airborne boosts keep the full assembly inside both lane
 test('the per-round moving crusher damages once per cooldown and repairs collect once',()=>{const s=clean();s.state.checkpointIndex=s.state.checkpoint=2;s.state.checkpoints[0].passed=s.state.checkpoints[1].passed=true;const h=s.state.hazards[0],pose=hazardPose(h,s.state.time),sign=Math.sign(pose.vx)||1;s.state.position={x:pose.x+sign*(h.w/2+.63),y:s.state.clearance,z:h.z};step(s,.025);assert.equal(s.state.stats.hazardHits,1);assert.equal(s.state.health,100-h.damage);const health=s.state.health;step(s,.1);assert.equal(s.state.health,health);const t=clean();weld(t,'fridge',.9,0);t.state.checkpoints[0].passed=true;t.state.checkpointIndex=t.state.checkpoint=1;const kit=t.state.repairs[0];t.state.position={x:kit.x,y:terrainHeight(kit.x,kit.z)+t.state.clearance,z:kit.z};t.state.health=50;step(t,.025);assert(kit.collected);assert.equal(t.state.health,72);step(t,.1);assert.equal(t.state.stats.repairsCollected,1);});
 test('progression only advances a won round, changes seed, carries score and restarts current level',()=>{const s=createSimulation({seed:'campaign'});s.start({level:3,seed:14});const before=s.state.seed;assert.equal(s.nextLevel().ok,false);assert.equal(s.state.level,3);s.state.phase='won';s.state.stats.score=700;s.state.totalScore=s.state.campaignScore=700;s.nextLevel();assert.equal(s.state.level,4);assert.notEqual(s.state.seed,before);assert.equal(s.state.totalScore,700);assert.equal(s.state.campaignScore,700);assert(s.state.levelTimeLimit<180);const nextSeed=s.state.seed;s.restart();assert.equal(s.state.level,4);assert.notEqual(s.state.seed,nextSeed);assert.equal(s.state.totalScore,700);});
 test('terrain stays finite and a stalled round resolves at its own time limit',()=>{assert.equal(terrainHeight(0,-21),1.8);assert.equal(terrainHeight(0,-46),3);assert.equal(terrainHeight(0,-46.01),0);const s=clean();step(s,s.state.levelTimeLimit+1);assert.equal(s.state.phase,'lost');assert.equal(s.state.timeRemaining,0);});
+
+test('long heavy cargo rests above the ramp under its outer end after constraints',()=>{
+ const sim=clean(),s=sim.state;s.position={x:0,y:.67,z:-14.8};
+ s.attached=[{id:'long-fridge',type:'fridge',position:{x:0,y:0,z:-1.3},rotation:{x:-Math.PI/2,y:0,z:0}}];
+ sim.update(1/120,{brake:true});
+ // This fridge extends up the ascending ramp while the wheel is still on flat ground.
+ const end={x:0,y:s.position.y-.435,z:s.position.z-2.435};
+ assert(end.y>=terrainHeight(end.x,end.z)-.001,'the fridge underside must clear the higher ramp under its far end');
+ assert(Number.isFinite(s.position.y));
+});
+
+test('eight-fridge stress load clears sampled terrain at 30 and 120 Hz after steering and lane clamps',()=>{
+ for(const hz of [30,120])for(const z of [18,-14.8,-20.8,-28.8,-42.5,-46.05]){
+  const sim=clean(),s=sim.state;s.position={x:5.9,y:terrainHeight(5.9,z)+.66,z};s.yaw=.35;
+  s.attached=Array.from({length:8},(_,i)=>({id:'stress-fridge-'+i,type:'fridge',position:{x:(i%2?1:-1)*.9,y:-.15+Math.floor(i/2)*.45,z:-.9+(i%3)*.6},rotation:{x:(i%2?1:-1)*Math.PI/2,y:i*.15,z:0}}));
+  for(let frame=0;frame<hz/2;frame++){
+   sim.update(1/hz,{forward:1,turn:.6,brake:frame>hz/4});
+   for(const part of s.attached){const pose=mountedWorldPose(s,part),b=PART_BOUNDS.fridge;
+    for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const pz of [b.min.z,b.max.z]){
+     const d=transformDirection(pose.rotation,{x,y,z:pz}),p={x:pose.position.x+d.x,y:pose.position.y+d.y,z:pose.position.z+d.z};
+     assert(p.y>=terrainHeight(p.x,p.z)-1e-6,'rendered cargo corner cannot penetrate local terrain');
+    }
+   }
+  }
+  assert.equal(s.mass,132);assert(s.position.x+s.hull.maxX<=WORLD.laneBounds.maxX+1e-6);
+ }
+});

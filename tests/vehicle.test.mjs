@@ -150,3 +150,10 @@ test('CPU Three resources: repeated detach and attach cycles reuse the same part
 test('CPU Three model kit: independently created pickups share GPU resource identities', () => {
   for(const type of types){const a=makePart(type),b=makePart(type),ma=[],mb=[];a.traverse(o=>{if(o.isMesh)ma.push(o);});b.traverse(o=>{if(o.isMesh)mb.push(o);});assert.equal(ma.length,mb.length);assert.ok(ma.length>0);for(let i=0;i<ma.length;i++){assert.equal(ma[i].geometry,mb[i].geometry,`${type} geometry is shared`);assert.equal(ma[i].material,mb[i].material,`${type} material and label textures are shared`);}}
 });
+
+test('heavy cargo and seams stay in the collision frame during body lean and landing animation',()=>{
+ const part={id:'loaded-fridge',type:'fridge',position:{x:1.1,y:-.5,z:.25},rotation:{x:.2,y:.6,z:.3},contact:{parentId:'chassis',point:{x:.45,y:.4,z:0},normal:{x:1,y:0,z:0}}};
+ const {state,vehicle}=sceneFixture({attached:[part],roll:.35,pitch:-.4,velocity:{x:2,y:-7,z:-3},grounded:false,time:1});
+ for(let i=0;i<12;i++){vehicle.update(state,1/60);checkContact(state,checkPose(state,vehicle,part),part.contact);}
+ state.grounded=true;state.velocity.y=0;vehicle.update(state,1/60);checkContact(state,checkPose(state,vehicle,part),part.contact);
+});

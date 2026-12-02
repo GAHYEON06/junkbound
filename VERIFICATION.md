@@ -1,10 +1,10 @@
 # Verification
 
-Build: **JUNKBOUND 0.5.0**. Tested on 2 December 2026.
+Build: **JUNKBOUND 0.5.1**. Tested on 2 December 2026.
 
 ## Automated checks
 
-`npm test` passes **45 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
+`npm test` passes **48 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
 
 - Contact must be within 0.18 game units of fitted convex surfaces. Tests cover front, rear, left, right, top, underside, chassis yaw, all prop Euler axes, part-on-part chains, no-overlap correction, exact detach pose and the empty corner around a round fan cage.
 - Underbody cargo increases ground clearance; the collision footprint and center of mass follow actual mounts. Tests check solid loose-prop contact windows, directional fan forces, lever-arm torque, pressure recovery, jump/glide, gates, repairs, hazards and timeout.
@@ -49,3 +49,9 @@ OpenGame upload, platform review and competition entry are separate from the ver
 Added live contextual advice, per-part contact descriptions, actual gate readiness and distance, a four-stop route indicator, a nearby first-part highlight and P as a second pause key. Advice respects collected salvage, the eight-part cap and physically locked umbrellas. Five new tests exercise these branches without mutating simulation state.
 
 Browser inspection at the default narrow window and 1024 x 640 confirmed readable advice clear of the vehicle. Real W/A/E input welded an extinguisher to the chassis and changed the first gate to READY; P paused and resumed. No browser warnings or errors were recorded in that inspection. OpenGame hosting of this new version is pending separate deployment approval; the previously published release is unchanged.
+
+## Cargo-ground regression, version 0.5.1
+
+Reproduced two independent failures before fixing them: mounted cargo/seams moved away from their collision transforms during lean/landing animation, and long cargo over an ascending ramp intersected the terrain beneath its outer end. Wheel, cargo and seams now use the authoritative root frame; body animation remains cosmetic. Support is sampled conservatively under each fitted collider, and is settled again after bounds/obstacle corrections and on attachment.
+
+All 48 tests pass. The additional stress test uses eight synthetic fridges (132 total mass) over six terrain locations, steering and lane clamps at 30 and 120 Hz; every transformed bounding-box corner stays above its sampled terrain. This is CPU geometry/simulation coverage, not a claim of a manual browser run with eight fridges. Two consecutive input-only level clears still pass. New OpenGame deployment remains pending creator approval.

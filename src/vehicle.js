@@ -91,7 +91,7 @@ export function makePart(type){
 
 export function createVehicle(scene){
   const root=new THREE.Group();root.name='JUNKBOUND / Original wheeled welding companion';scene.add(root);const rig=new THREE.Group();root.add(rig);
-  const wheel=new THREE.Group();wheel.name='DriveWheel';rig.add(wheel);const tire=torus(wheel,.49,.164,rubber,0,0,0,48);tire.rotation.y=Math.PI/2;
+  const wheel=new THREE.Group();wheel.name='DriveWheel';root.add(wheel);const tire=torus(wheel,.49,.164,rubber,0,0,0,48);tire.rotation.y=Math.PI/2;
   const tread=[];for(let i=0;i<26;i++){const a=i*Math.PI/13;tread.push({p:[0,Math.cos(a)*.575,Math.sin(a)*.575],r:[a,0,i%2?.13:-.13]});}instances(wheel,roundedGeometry(.34,.105,.105,.025),dark,tread);
   const hubGeometry=geo('wheel-hubs',()=>new THREE.CylinderGeometry(.32,.32,.065,28));instances(wheel,hubGeometry,cream,[{p:[-.185,0,0],r:[0,0,Math.PI/2]},{p:[.185,0,0],r:[0,0,Math.PI/2]}]);
   const hubs=[];for(const side of [-1,1])for(let i=0;i<3;i++){const a=i*Math.PI*2/3;hubs.push({p:[side*.226,Math.sin(a)*.19,Math.cos(a)*.19],r:[0,0,Math.PI/2]});}instances(wheel,geo('three-purposeful-hub-bolts',()=>new THREE.CylinderGeometry(.025,.025,.018,6)),tealShade,hubs);
@@ -116,8 +116,8 @@ export function createVehicle(scene){
   const lid=rounded(head,[.225,.22,.025],teal,-.105,.015,-.397,.04);lid.visible=false;
   const ear=cylinder(head,.065,.035,tealShade,.381,-.015,.025,20);ear.rotation.z=Math.PI/2;
   const antenna=new THREE.Group();antenna.position.set(.25,.64,.18);rig.add(antenna);tube(antenna,[0,0,0],[.055,.45,.035],.013,dark);sphere(antenna,.037,orange,.055,.48,.035);
-  const mounts=new THREE.Group();mounts.name='Contact-mounted parts';rig.add(mounts);
-  const welds=new THREE.Group();welds.name='Contact weld seams';rig.add(welds);
+  const mounts=new THREE.Group();mounts.name='Contact-mounted parts';root.add(mounts);
+  const welds=new THREE.Group();welds.name='Contact weld seams';root.add(welds);
   const attached=new Map(),pool=new Map(),contactNormal=new THREE.Vector3();let wheelSpin=0,lastYaw=0,lastVertical=0,impact=0,previousSpeed=0;
   function acquire(type){return pool.get(type)?.pop()||makePart(type);}
   function release(object){mounts.remove(object);if(object.userData.weldPatch)welds.remove(object.userData.weldPatch);const type=object.userData.type,list=pool.get(type)||[];if(list.length<8){list.push(object);pool.set(type,list);}}

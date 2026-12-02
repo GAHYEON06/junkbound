@@ -79,3 +79,17 @@ export function resolveLooseContacts(state){let touched=false;for(let iteration=
 export function rigVerticalBounds(state){let minY=-.654,maxY=1.21;for(const o of rigColliders(state)){const bb=bounds(o);minY=Math.min(minY,bb.min.y);maxY=Math.max(maxY,bb.max.y);}return {minY,maxY};}
 export function transformDirection(rotation,direction){return rotate(rotationMatrix(rotation),direction);}
 export function partMassCenter(part){const b=PART_BOUNDS[part.type],center=v((b.min.x+b.max.x)/2,(b.min.y+b.max.y)/2,(b.min.z+b.max.z)/2);return add(part.position,rotate(rotationMatrix(part.rotation),center));}
+
+// Support every fitted collider, including cargo over a ramp beyond the wheel.
+// Samples are conservative within each primitive, rather than across empty rig space.
+export function rigSupportHeight(state,heightAt){
+ const matrix=rotationMatrix({y:-(state.yaw||0)});let supportHeight=-Infinity;
+ for(const collider of rigColliders(state)){
+  const bb=bounds(collider);
+  for(const x of [bb.min.x,(bb.min.x+bb.max.x)/2,bb.max.x])for(const z of [bb.min.z,(bb.min.z+bb.max.z)/2,bb.max.z]){
+   const offset=rotate(matrix,v(x,0,z));
+   supportHeight=Math.max(supportHeight,heightAt(state.position.x+offset.x,state.position.z+offset.z)-bb.min.y+.01);
+  }
+ }
+ return supportHeight;
+}
