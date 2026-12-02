@@ -3,7 +3,7 @@ await fs.mkdir('dist',{recursive:true});
 for(const item of ['index.html','src','vendor'])await fs.cp(item,`dist/${item}`,{recursive:true});
 const data=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
 const modules={};
-for(const name of ['simulation','environment','vehicle','audio','main']){
+for(const name of ['simulation','environment','vehicle','audio','effects','main']){
  let code=await fs.readFile(`src/${name}.js`,'utf8');
  for(const [dependency,url]of Object.entries(modules))code=code.replaceAll(`'./${dependency}.js'`,JSON.stringify(url));
  modules[name]=data(code);

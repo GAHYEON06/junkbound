@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { terrainHeight } from './simulation.js';
+import { terrainHeight, WORLD } from './simulation.js';
+import * as course from './simulation.js';
 
 // All scenery is original geometry and generated paint. The playable lane is
 // intentionally unobstructed; movement and checkpoint collisions belong to sim.
@@ -50,6 +51,7 @@ export function createEnvironment(scene) {
     yellow: material('#d6b56b', .25, .67), black: material('#0e1b20', .1, .82),
     rubber: material('#172024', .08, .9), wood: material('#786d50', .06, .96, wallMap),
     warm: material('#ffcf86', .15, .28, null, '#ff9b3e'), cold: material('#b9f3f4', .15, .23, null, '#40b8cb'),
+    ready: material('#8ce6bd', .18, .3, null, '#259a66'), stop: material('#e48564', .18, .4, null, '#a73b23'),
   };
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1), cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 12), sphereGeometry = new THREE.SphereGeometry(1, 8, 5);
   geometries.push(boxGeometry, cylinderGeometry, sphereGeometry);
@@ -102,9 +104,9 @@ export function createEnvironment(scene) {
     for (let n = 0; n < width / .52; n++) { const dx = -width / 2 + n * .52 + .18; box(m.black, x + Math.cos(angle) * dx, y, z - Math.sin(angle) * dx - .09, .23, .24, .02, angle, -.35); }
   }
 
-  function container(x, z, color, index, stacked = false) {
-    const y = stacked ? 4.7 : 1.65, w = 5.2, length = 9.5;
-    box(color, x, y, z, w, 3.1, length); box(m.dark, x, y - 1.58, z, w + .16, .2, length + .2);
+  function container(x, z, color, index, stacked = false, dimensions = {}) {
+    const height = dimensions.h ?? 3.1, y = (dimensions.y ?? 0) + height / 2 + (stacked ? height : 0), w = dimensions.w ?? 5.2, length = dimensions.d ?? 9.5;
+    box(color, x, y, z, w, height, length); box(m.dark, x, y - height / 2, z, w + .16, .2, length + .2);
     for (let j = 0; j < 22; j++) { const zz = z - length / 2 + .24 + j * .43; for (const side of [-1, 1]) box(color, x + side * (w / 2 + .035), y, zz, .085, 2.86, .11); }
     for (let j = 0; j < 12; j++) { const xx = x - w / 2 + .25 + j * .43; box(color, xx, y + 1.58, z, .12, .08, length - .3); }
     for (const side of [-1, 1]) {
@@ -119,7 +121,7 @@ export function createEnvironment(scene) {
     hazard(x, y - 1.12, z + length / 2 + .23, 3.8);
   }
   const colors = [m.teal, m.orange, m.blue];
-  for (let i = 0; i < 6; i++) { const z = 18 - i * 16, x = i % 2 ? 15 : -15; container(x, z, colors[i % 3], i); if (i === 1 || i === 4) container(x + .25, z - .2, colors[(i + 1) % 3], i + 8, true); }
+  WORLD.obstacles.forEach((obstacle, i) => { container(obstacle.x, obstacle.z, colors[i % 3], i, false, obstacle); if (i === 1 || i === 4) container(obstacle.x + .25, obstacle.z - .2, colors[(i + 1) % 3], i + 8, true, obstacle); });
 
   // Factory bays frame the route, without closing off the center passage.
   for (const side of [-1, 1]) {
@@ -152,6 +154,91 @@ export function createEnvironment(scene) {
     box(m.steel, 0, 7.9, z, 17.1, .48, .55); box(m.dark, 0, 8.25, z, 17.3, .12, .7);
     for (let x = -7; x < 8; x += 1.7) beam([x, 7.7, z], [x + 1.2, 8.3, z], .07, m.rust);
     sign(`SECTOR ${String(i + 1).padStart(2, '0')} / ${['SORTING', 'ASSEMBLY', 'OUTBOUND'][i]}`, 0, 7.85, z + .31, 6.2, '#d5d7bd');
+  });
+  // Oversized floor symbols and authored roadside tools establish a different
+  // visual task in each sector, beyond changing a number above the same gate.
+  sign('01 / SORT + WELD', -10, 3.8, 10, 5.4, '#e0b877');
+  sign('02 / PRESSURE TEST', 10.1, 4.4, -18, 5.4, '#acd9d8');
+  sign('03 / WIND + EXTRACTION', -10.1, 5.7, -48, 6.3, '#9fd6bc');
+  const arrowShape = new THREE.Shape(); arrowShape.moveTo(-.25, -1.1); arrowShape.lineTo(.25, -1.1); arrowShape.lineTo(.25, .15); arrowShape.lineTo(.8, .15); arrowShape.lineTo(0, 1.15); arrowShape.lineTo(-.8, .15); arrowShape.lineTo(-.25, .15); arrowShape.closePath();
+  const arrowGeometry = new THREE.ShapeGeometry(arrowShape); geometries.push(arrowGeometry);
+  for (const z of [16, -10, -32, -59]) { const arrow = new THREE.Mesh(arrowGeometry, m.yellow); arrow.rotation.x = -Math.PI / 2; arrow.position.set(0, terrainHeight(0, z) + .016, z); root.add(arrow); }
+
+  // Inspection arms are real animated models. The simulation is the authority
+  // for opening/passing; update receives its state rather than guessing timing.
+  const gates = WORLD.gates.map((gate, i) => {
+    const assembly = new THREE.Group(); assembly.name = `InspectionArm-${gate.id}`; assembly.position.set(gate.x - gate.width / 2, terrainHeight(0, gate.z) + 1.35, gate.z + .7); root.add(assembly);
+    const boom = new THREE.Mesh(boxGeometry, m.yellow); boom.scale.set(gate.width, .21, .21); boom.position.x = gate.width / 2; assembly.add(boom);
+    const stripeMaterial = m.black, stripeCount = Math.ceil(gate.width / .8), stripeGeometry = new THREE.BoxGeometry(.3, .23, .225); geometries.push(stripeGeometry);
+    const stripes = new THREE.InstancedMesh(stripeGeometry, stripeMaterial, stripeCount); const stripeDummy = new THREE.Object3D();
+    for (let n = 0; n < stripeCount; n++) { stripeDummy.position.set(.3 + n * .8, 0, 0); stripeDummy.rotation.z = -.3; stripeDummy.updateMatrix(); stripes.setMatrixAt(n, stripeDummy.matrix); } assembly.add(stripes);
+    const housing = new THREE.Mesh(cylinderGeometry, m.dark); housing.rotation.x = Math.PI / 2; housing.scale.set(.31, .46, .31); assembly.add(housing);
+    const lamp = new THREE.Mesh(sphereGeometry, m.stop); lamp.scale.set(.14, .14, .14); lamp.position.set(gate.width - .2, .21, .1); assembly.add(lamp);
+    const interlock = new THREE.Group(); interlock.name = `InspectionInterlock-${gate.id}`; interlock.position.set(gate.x, terrainHeight(0, gate.z), gate.z + .7); root.add(interlock);
+    for (const y of [.45, 1.03]) { const rail = new THREE.Mesh(boxGeometry, m.stop); rail.scale.set(gate.barrierWidth ?? 42.6, .035, .035); rail.position.y = y; interlock.add(rail); }
+    return { id: gate.id, index: i, group: assembly, lamp, interlock, opening: 0 };
+  });
+
+  // Sorting sector: a continuous slatted belt, driven rollers, chain wheels,
+  // sloped steel legs and an irregular stream of scrap beside the safe road.
+  const beltTexture = canvasTexture('metal', '#46514e', 256); beltTexture.repeat.set(1, 7);
+  const beltMaterial = material('#6c7a76', .45, .73, beltTexture);
+  box(m.dark, -10.4, 1.15, 6.4, 3.2, .35, 10.2);
+  for (const x of [-12.05, -8.75]) box(m.orange, x, 1.45, 6.4, .17, .36, 10.7);
+  const beltGeometry = new THREE.PlaneGeometry(2.95, 9.6); geometries.push(beltGeometry); const belt = new THREE.Mesh(beltGeometry, beltMaterial); belt.rotation.x = -Math.PI / 2; belt.position.set(-10.4, 1.365, 6.4); root.add(belt);
+  for (const z of [1.8, 4.8, 8, 11]) for (const x of [-11.7, -9.1]) beam([x, 1.2, z], [x + (x < -10 ? -.5 : .5), .1, z], .14, m.steel);
+  const beltRollers = [];
+  for (const z of [1.35, 11.45]) { const roller = new THREE.Mesh(cylinderGeometry, m.rust); roller.rotation.z = Math.PI / 2; roller.scale.set(.28, 3.5, .28); roller.position.set(-10.4, 1.25, z); root.add(roller); beltRollers.push(roller); }
+  const conveyed = [];
+  for (let i = 0; i < 6; i++) { const geo = new THREE.DodecahedronGeometry(.22 + random() * .15, 0); geometries.push(geo); const piece = new THREE.Mesh(geo, i % 2 ? m.rust : m.steel); piece.position.set(-11.2 + random() * 1.6, 1.65, 2 + i * 1.5); piece.rotation.set(random(), random(), random()); root.add(piece); conveyed.push({ mesh: piece, phase: i / 6 }); }
+
+  // Loading sector: bolted compressed-air receivers with round end caps,
+  // protective hoops, valve wheels and a reciprocating maintenance piston.
+  const tankGeometry = new THREE.CapsuleGeometry(.68, 2.1, 5, 14); geometries.push(tankGeometry);
+  for (const z of [-17, -20.5]) { const tank = new THREE.Mesh(tankGeometry, m.teal); tank.rotation.z = Math.PI / 2; tank.position.set(11.4, 1.2, z); root.add(tank); for (const x of [10.4, 12.4]) { cylinder(m.steel, x, .33, z, .12, .65); const hoopGeo = new THREE.TorusGeometry(.73, .045, 5, 20); geometries.push(hoopGeo); const hoop = new THREE.Mesh(hoopGeo, m.steel); hoop.rotation.y = Math.PI / 2; hoop.position.set(x, 1.2, z); root.add(hoop); } cylinder(m.steel, 11.4, 2.05, z, .06, .5); }
+  const piston = new THREE.Mesh(cylinderGeometry, m.steel); piston.scale.set(.12, 1.5, .12); piston.position.set(9.3, 2, -22); root.add(piston); cylinder(m.orange, 9.3, .75, -22, .3, 1.5);
+
+  // Wind sector: curved turbine housings, central bearings and swept blades.
+  // Each turbine's four blades share a single instanced draw call.
+  const turbines = [];
+  for (const [x, z, side] of [[-10.4, -51, 1], [10.4, -57, -1]]) {
+    const group = new THREE.Group(); group.position.set(x, 4, z); group.rotation.y = side * Math.PI / 2; root.add(group);
+    const shroudGeometry = new THREE.TorusGeometry(1.55, .18, 7, 28); geometries.push(shroudGeometry); const shroud = new THREE.Mesh(shroudGeometry, m.steel); group.add(shroud);
+    const back = new THREE.Mesh(cylinderGeometry, m.dark); back.rotation.x = Math.PI / 2; back.scale.set(1.42, .35, 1.42); back.position.z = -.26; group.add(back);
+    const hub = new THREE.Mesh(sphereGeometry, m.rust); hub.scale.set(.28, .28, .28); hub.position.z = .1; group.add(hub);
+    const rotor = new THREE.Group(); rotor.position.z = .04; group.add(rotor);
+    const bladeShape = new THREE.Shape(); bladeShape.moveTo(.18, -.09); bladeShape.bezierCurveTo(.6, -.4, 1.25, -.32, 1.37, .12); bladeShape.lineTo(1.21, .31); bladeShape.bezierCurveTo(.83, .1, .53, .1, .2, .16); bladeShape.closePath();
+    const bladeGeometry = new THREE.ExtrudeGeometry(bladeShape, { depth: .035, bevelEnabled: false }); geometries.push(bladeGeometry); const blades = new THREE.InstancedMesh(bladeGeometry, m.teal, 4), bladeDummy = new THREE.Object3D();
+    for (let i = 0; i < 4; i++) { bladeDummy.rotation.z = i * Math.PI / 2; bladeDummy.updateMatrix(); blades.setMatrixAt(i, bladeDummy.matrix); } rotor.add(blades); turbines.push(rotor);
+    for (const dy of [-1, 1]) beam([x - .8, 0, z], [x - .8, 4 + dy * 1.2, z], .16, m.orange);
+  }
+  // The obstacle volume and carriage animation come directly from physics.
+  // The teeth, flange plates and suspension make its motion legible at speed.
+  const hazardModels = (WORLD.hazards ?? []).map(hazard => {
+    const group = new THREE.Group(); group.name = `CourseHazard-${hazard.id}`; root.add(group);
+    const body = new THREE.Mesh(boxGeometry, m.orange); body.scale.set(hazard.w, hazard.h - .45, hazard.d - .15); body.position.y = hazard.h / 2 + .12; group.add(body);
+    for (const y of [.65, hazard.h - .1]) { const flange = new THREE.Mesh(boxGeometry, m.dark); flange.scale.set(hazard.w + .2, .21, hazard.d + .12); flange.position.y = y; group.add(flange); }
+    const toothGeometry = new THREE.ConeGeometry(.25, .55, 4); geometries.push(toothGeometry); const teeth = new THREE.InstancedMesh(toothGeometry, m.steel, 12), td = new THREE.Object3D();
+    for (let i = 0; i < 12; i++) { td.position.set(-hazard.w / 2 + .32 + (i % 6) * (hazard.w - .64) / 5, .28, (i < 6 ? -1 : 1) * (hazard.d / 2 - .26)); td.rotation.z = Math.PI; td.updateMatrix(); teeth.setMatrixAt(i, td.matrix); } group.add(teeth);
+    const cheekGeometry = new THREE.BoxGeometry(.19, 1.2, .03); geometries.push(cheekGeometry); const cheeks = new THREE.InstancedMesh(cheekGeometry, m.yellow, 5), cd = new THREE.Object3D();
+    for (let i = 0; i < 5; i++) { cd.position.set(-1 + i * .5, hazard.h / 2, hazard.d / 2 + .015); cd.rotation.z = -.36; cd.updateMatrix(); cheeks.setMatrixAt(i, cd.matrix); } group.add(cheeks);
+    const piston = new THREE.Mesh(cylinderGeometry, m.steel); piston.scale.set(.11, 1.7, .11); piston.position.y = hazard.h + .8; group.add(piston);
+    const lamp = new THREE.Mesh(sphereGeometry, m.stop); lamp.scale.set(.16, .16, .16); lamp.position.set(0, hazard.h + .2, hazard.d / 2); group.add(lamp);
+    const height = hazard.y + hazard.h + 2;
+    for (const x of [-10.5, 10.5]) { box(m.dark, x, height / 2, hazard.z, .34, height, .55); box(m.concrete, x, .3, hazard.z, 1, .6, 1); }
+    box(m.steel, hazard.x, height, hazard.z, 22, .4, .62);
+    sign('CAUTION / CROSS-TRAFFIC PRESS', 0, height + .65, hazard.z + .4, 7.7, '#e2b47b');
+    return { definition: hazard, group, lamp };
+  });
+  const repairModels = (WORLD.repairs ?? []).map(repair => {
+    const group = new THREE.Group(); group.name = `RepairKit-${repair.id}`; group.position.set(repair.x, terrainHeight(repair.x, repair.z) + .45, repair.z); root.add(group);
+    const body = new THREE.Mesh(boxGeometry, m.teal); body.scale.set(.75, .55, .42); group.add(body);
+    const rim = new THREE.Mesh(boxGeometry, m.dark); rim.scale.set(.79, .09, .46); rim.position.y = .13; group.add(rim);
+    const cross = new THREE.InstancedMesh(boxGeometry, m.ready, 2), d = new THREE.Object3D();
+    d.position.set(0, 0, .22); d.scale.set(.35, .09, .025); d.updateMatrix(); cross.setMatrixAt(0, d.matrix); d.scale.set(.09, .35, .025); d.updateMatrix(); cross.setMatrixAt(1, d.matrix); group.add(cross);
+    const handleGeometry = new THREE.TorusGeometry(.13, .035, 5, 12, Math.PI); geometries.push(handleGeometry); const handle = new THREE.Mesh(handleGeometry, m.steel); handle.position.y = .29; group.add(handle);
+    const ringGeometry = new THREE.RingGeometry(.55, .6, 24); geometries.push(ringGeometry); const ringMaterial = new THREE.MeshBasicMaterial({ color: '#86dfb0', transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false }); materials.push(ringMaterial); const ring = new THREE.Mesh(ringGeometry, ringMaterial); ring.rotation.x = -Math.PI / 2; ring.position.y = -.43; group.add(ring);
+    return { id: repair.id, group, ring, baseY: group.position.y };
   });
   // Exit is visibly distinct from the three utilitarian inspection gantries.
   for (const x of [-7.7, 7.7]) { box(m.concrete, x, 4.7, -67, 1.2, 9.4, 2); box(m.cold, x, 4.8, -65.97, .13, 7.3, .035); }
@@ -218,6 +305,15 @@ export function createEnvironment(scene) {
   // Four vent mouths are separate meshes because particles were created after
   // the main geometry batches were finalized.
   for (const p of steam) { const vent = new THREE.Mesh(cylinderGeometry, m.steel); vent.position.set(p.x, .4, p.z); vent.scale.set(.3, .8, .3); root.add(vent); }
+  // A side workshop throws a controlled arc and short ballistic sparks onto a
+  // real welding bench. It never obscures the road or flashes the full screen.
+  box(m.steel, -8.7, 1.1, 8, 1.7, .12, 1.25);
+  for (const x of [-9.35, -8.05]) for (const z of [7.55, 8.45]) box(m.dark, x, .53, z, .09, 1.06, .09);
+  box(m.rust, -8.65, 1.29, 8, .7, .23, .4, .3);
+  const torchPosition = new THREE.Vector3(-8.35, 1.43, 8.05), weldingArc = new THREE.PointLight('#8cddff', 0, 6, 2); weldingArc.position.copy(torchPosition); root.add(weldingArc);
+  const arcMaterial = new THREE.MeshBasicMaterial({ color: '#d5f6ff' }); materials.push(arcMaterial); const arc = new THREE.Mesh(sphereGeometry, arcMaterial); arc.scale.set(.055, .055, .055); arc.position.copy(torchPosition); root.add(arc);
+  const sparkCount = 26, sparkPositions = new Float32Array(sparkCount * 3), sparkGeometry = new THREE.BufferGeometry(); sparkGeometry.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3)); geometries.push(sparkGeometry);
+  const sparkMaterial = new THREE.PointsMaterial({ color: '#ffc78a', size: .035, transparent: true, opacity: .9, depthWrite: false }); materials.push(sparkMaterial); const sparks = new THREE.Points(sparkGeometry, sparkMaterial); root.add(sparks);
   const particleCount = 300, particlePositions = new Float32Array(particleCount * 3);
   for (let i = 0; i < particleCount; i++) particlePositions.set([(random() - .5) * 41, .5 + random() * 12, 28 - random() * 105], i * 3);
   const particlesGeo = new THREE.BufferGeometry(); particlesGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3)); geometries.push(particlesGeo);
@@ -231,16 +327,35 @@ export function createEnvironment(scene) {
   const wiresGeo = new THREE.BufferGeometry().setFromPoints(wirePoints); geometries.push(wiresGeo); const wireMaterial = new THREE.LineBasicMaterial({ color: '#14232a' }); materials.push(wireMaterial); root.add(new THREE.LineSegments(wiresGeo, wireMaterial));
   root.updateMatrixWorld(true);
 
+  let lastCourseTime = 0;
   return {
     root, checkpointZ, groundBounds: { minX: -23, maxX: 23, minZ: -76, maxZ: 30 }, instanceCount,
     terrainHeight,
-    update(dt, time) {
-      particles.position.x = Math.sin(time * .08) * .25;
-      for (const p of steam) { p.sprite.position.set(p.x + Math.sin(time * .35 + p.phase) * .4, 2.5 + Math.sin(time * .3 + p.phase) * .7, p.z); p.sprite.material.rotation = Math.sin(time * .15 + p.phase) * .11; p.sprite.material.opacity = .21 + Math.sin(time * .4 + p.phase) * .06; }
-      hook.rotation.z = Math.sin(time * .6) * .065;
+    update(dt, time, state) {
+      const t = Number.isFinite(state?.time) ? state.time : time, reset = t < lastCourseTime, motionDt = state?.phase === 'paused' ? 0 : Math.max(0, dt); lastCourseTime = t;
+      particles.position.x = Math.sin(t * .08) * .25;
+      for (const p of steam) { p.sprite.position.set(p.x + Math.sin(t * .35 + p.phase) * .4, 2.5 + Math.sin(t * .3 + p.phase) * .7, p.z); p.sprite.material.rotation = Math.sin(t * .15 + p.phase) * .11; p.sprite.material.opacity = .21 + Math.sin(t * .4 + p.phase) * .06; }
+      hook.rotation.z = Math.sin(t * .6) * .065;
+      beltTexture.offset.y = -(t * .18) % 1;
+      for (const roller of beltRollers) roller.rotation.set(0, t * 2.4, Math.PI / 2);
+      for (const p of conveyed) { p.mesh.position.z = 1.8 + ((t * .65 + p.phase * 9.2) % 9.2); p.mesh.position.y = 1.65 + Math.sin(t * 3 + p.phase * 10) * .02; }
+      piston.position.y = 1.9 + Math.sin(t * 2.3) * .43;
+      turbines.forEach((rotor, i) => { rotor.rotation.z = t * (i ? -5.5 : 4.9); });
+      for (const gate of gates) {
+        const status = state?.gateStates?.find(g => g.id === gate.id) ?? state?.checkpoints?.[gate.index], open = Boolean(status?.ready || status?.passed);
+        const target = open ? 1 : 0; gate.opening = reset ? target : THREE.MathUtils.lerp(gate.opening, target, 1 - Math.exp(-motionDt * 9));
+        gate.group.rotation.z = gate.opening * Math.PI * .48; gate.lamp.material = open ? m.ready : m.stop; gate.interlock.visible = !open;
+      }
+      for (const h of hazardModels) {
+        const pose = course.hazardPose ? course.hazardPose(h.definition, t) : h.definition;
+        h.group.position.set(pose.x, pose.y, pose.z); h.lamp.scale.setScalar(.14 + Math.sin(t * 8) * .025);
+      }
+      for (const kit of repairModels) { const status = state?.repairs?.find(r => r.id === kit.id); kit.group.visible = !status?.collected; kit.group.position.y = kit.baseY + Math.sin(t * 2.3) * .065; kit.ring.material.opacity = .38 + Math.sin(t * 3) * .13; }
+      const arcOn = Math.sin(t * 2.2) > .22; weldingArc.intensity = arcOn ? 15 + Math.sin(t * 73) * 3 : 0; arc.visible = arcOn; sparkMaterial.opacity = arcOn ? .9 : 0;
+      for (let i = 0; i < sparkCount; i++) { const life = (t * 1.9 + i * .137) % 1, a = i * 2.399; sparkPositions[i * 3] = torchPosition.x + Math.cos(a) * life * 1.25; sparkPositions[i * 3 + 1] = torchPosition.y + life * 1.8 - life * life * 2.5; sparkPositions[i * 3 + 2] = torchPosition.z + Math.sin(a) * life * .9; } sparkGeometry.attributes.position.needsUpdate = true;
       // Small, restrained electrical fluctuation at one workshop, not a full
       // scene strobe. Other inspection lights remain steady for readability.
-      practicalLights[0].intensity = 38 + Math.sin(time * 17) * Math.sin(time * 31) * 2;
+      practicalLights[0].intensity = 38 + Math.sin(t * 17) * Math.sin(t * 31) * 2;
     },
     dispose() {
       scene.remove(root); for (const g of new Set(geometries)) g.dispose(); for (const mat of new Set(materials)) mat.dispose(); for (const tex of new Set(textures)) tex.dispose();

@@ -4,7 +4,9 @@
 
 ![JUNKBOUND title screen captured from the running WebGL game](docs/title.jpg)
 
-A playable, desktop-browser 3D prototype about a one-wheeled scrap creature trying to escape an industrial salvage yard. Weld found objects onto your chassis, manage the handling they create, and carry your ridiculous machine through three checkpoints before the 180-second lockdown.
+A desktop-browser 3D salvage escape game about a one-wheeled scrap creature trying to escape an industrial yard. Weld found objects onto your chassis, manage the handling they create, and carry your ridiculous machine through three mechanical gates before the 180-second lockdown.
+
+**[Play in your browser](https://gahyeon06.github.io/junkbound/)** — no account or installation required.
 
 ## Play locally
 
@@ -51,15 +53,25 @@ Welding uses the side where the pickup is located relative to your vehicle. Appr
 
 Pass the three illuminated checkpoint frames in sequence and reach **EXIT / EXTRACTION**. Hard landings and high-speed collisions reduce integrity. Checkpoints restore a little integrity and pressure. Restart from the pause or results screen.
 
+## Three mechanisms, more than one solution
+
+1. **Sorting line:** weld any part to load the cargo pressure plate.
+2. **Pressure shutter:** hold Shift with an extinguisher, or bring two fans to drive the mechanism continuously.
+3. **Wind lift:** hold Space with an umbrella to catch the air, or use a fridge as the counterweight.
+
+The barriers remain solid until the appropriate mechanism is active. A moving cross-traffic crusher guards the middle sector. Green field-repair kits restore integrity and pressure when needed. Finish with a faster time, more rescued cargo or higher integrity to improve your salvage rating; your best score is saved locally in the browser.
+
 ## Visual direction
 
 An original industrial dusk setting: corrugated shipping containers with ribs and locking bars, a gantry crane, pipe runs, workshop bays, cable reels, grime-painted wet pavement, lane markings, inspection lights, steam and dust. The small mechanical character has a treaded wheel, hub bolts, suspension, illuminated eyes, serial plates and visible functional attachments.
 
-The renderer uses physically based materials, a local reflection rig, tone mapping, shadow maps, instanced scenery and generated material maps. All scenery and part models are authored in code; all material maps and signs are generated locally. No remote fonts, analytics, account system, API keys or network requests are used by the game.
+The renderer uses physically based materials, a local reflection rig, tone mapping, shadow maps, instanced scenery and generated material maps. The character has painted wear, seams, wiring, detailed suspension, eye blinks and steering glances. Fans spin, umbrella ribs fold, extinguisher controls and jets react to pressure, and a fridge door rattles on bumps. Sector machinery includes an animated sorting conveyor, pressure piston, welding sparks and wind turbines. Welding sparks, boost plumes, tire dust, impact response and a restrained multisampled bloom/color pass connect the visuals to actual gameplay. Low graphics bypasses post-processing and shadows.
+
+All scenery and part models are authored in code; all material maps and signs are generated locally. No remote fonts, analytics, account system, API keys or external service requests are used by the game.
 
 ## Scope
 
-This is a **first playable vertical slice**, not a finished commercial release. It contains one yard, four attachment types, three checkpoints and a complete start/pause/win/fail/restart loop. The handling is deterministic arcade physics, not a general-purpose rigid-body or soft-body construction simulator. Attachments use predefined mounting positions. Desktop keyboard play is the supported input method; mobile touch controls, gamepads, multiplayer, campaigns and save files are not implemented.
+This short game contains one yard, four attachment types, three mechanical gates and a complete start/pause/win/fail/restart loop. The handling is deterministic arcade physics; attachments use predefined mounting positions. Desktop keyboard play is the supported input method. Mobile touch controls, gamepads, multiplayer and a longer campaign are outside this build. A local personal best is stored; a run does not resume after closing the page.
 
 ## Development
 
@@ -77,6 +89,7 @@ The tests exercise the actual simulation: lifecycle transitions, attachment side
 | `src/vehicle.js` | Detailed mechanical character, visible mounts and animated parts |
 | `src/main.js` | Rendering, camera, keyboard input, HUD and effects |
 | `src/audio.js` | Locally synthesized mechanical audio and event cues |
+| `src/effects.js` | Pooled welding/dust/pressure particles, impact response and post-processing |
 | `src/style.css` | Responsive English title screen, HUD, help, pause and results |
 | `vendor/three.module.js` | Vendored Three.js r170, MIT licensed |
 
@@ -84,4 +97,4 @@ The tests exercise the actual simulation: lifecycle transitions, attachment side
 
 Original game code, procedural geometry, textures, interface and sound synthesis: this project. Three.js r170: copyright 2010–2024 Three.js Authors, MIT license; the original license is included at `vendor/THREE-LICENSE.txt`. No assets from GTA or other commercial games are included.
 
-The repository does not claim that the concept is unprecedented or that the prototype has commercial-release production quality.
+The repository does not claim that the concept is unprecedented or that this short game has the scope or production resources of a commercial studio release.
