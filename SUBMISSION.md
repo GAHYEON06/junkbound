@@ -6,13 +6,13 @@ Build wrong. Escape right. Weld fans, extinguishers, umbrellas and mini fridges 
 
 ## Game description
 
-One wheel. No blueprint. Three minutes before the yard shuts down.
+One wheel. New salvage every round. Clear the yard, then take on the next level.
 
-Drive up to loose objects and weld them onto your chassis. Each object changes how your machine handles: a fan provides continuous thrust but pulls off-center, an extinguisher supplies pressure boost, an umbrella catches the air, and a fridge adds weight and traction.
+Touch loose objects and weld them at the contact surface of your chassis or an already attached object. Each object changes how your machine handles: a fan provides continuous thrust but pulls off-center, an extinguisher supplies pressure boost, an umbrella catches the air, and a fridge adds weight and traction.
 
 Three mechanical gates ask you to use that improvised machine. Load a cargo plate, power a jammed shutter, and work a wind lift. Choose between multiple part combinations, dodge a moving crusher, collect field repairs, and bring as much of your ridiculous construction home as possible.
 
-Finish a cleaner, faster run to improve your salvage rating and local personal best.
+Every round randomizes the salvage. Clear a level to unlock the next, with less time, faster machinery and stronger wind. Finish cleaner runs to grow your campaign score and local personal best.
 
 ## Suggested genre
 
@@ -20,7 +20,7 @@ Party, social & sandbox — a single-player building and improvisation game. Fin
 
 ## Controls
 
-W/S accelerate and reverse; A/D steer; E weld; Q drop; Space hop/hold to open an umbrella; Shift pressure boost; W+S brake; mouse drag look; Esc pause.
+W/S accelerate and reverse; A/D steer; hold E contact weld; Q drop; Space hop/hold to open an umbrella; Shift pressure boost; W+S brake; mouse drag look; Esc pause.
 
 ## Build
 

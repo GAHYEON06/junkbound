@@ -4,7 +4,7 @@
 
 ![JUNKBOUND title screen captured from the running WebGL game](docs/title.jpg)
 
-A desktop-browser 3D salvage escape game about a one-wheeled scrap creature trying to escape an industrial yard. Weld found objects onto your chassis, manage the handling they create, and carry your ridiculous machine through three mechanical gates before the 180-second lockdown.
+A desktop-browser 3D salvage escape game about a one-wheeled scrap creature trying to escape an industrial yard. Weld found objects onto your chassis, manage the handling they create, and carry your machine through three mechanical gates. Clear a round to advance to the next level, with new salvage and gradually increasing pressure.
 
 **[Play in your browser](https://gahyeon06.github.io/junkbound/)** — no account or installation required.
 
@@ -16,7 +16,7 @@ Requires Node.js 18 or newer and a desktop browser with WebGL 2 / hardware accel
 npm start
 ```
 
-Open **http://127.0.0.1:8767**. Choose a graphics preset and select **ENTER THE YARD**. The first fan is already within welding distance of the starting position.
+Open **http://127.0.0.1:8767**. Choose a graphics preset and select **START RUN**. Drive until a loose part touches your rig, then hold E to weld at that surface. The first nearby part changes between rounds.
 
 For a static build:
 
@@ -34,19 +34,24 @@ The build also creates **`dist/JUNKBOUND.html`**, a single-file edition with the
 | --- | --- |
 | W / S | Accelerate / reverse |
 | A / D | Steer left / right |
-| E | Weld the nearest loose part within reach |
-| Q | Drop the most recently attached part; it can be collected again |
+| Hold E | Weld a touching loose part at the actual contact point |
+| Q | Detach the newest part at its current position; it falls and can be welded again |
 | Space | Hop; hold in the air to glide with an umbrella |
 | Shift | Pressure boost with an extinguisher |
 | W + S | Brake |
 | Mouse drag | Look around the vehicle |
 | Esc | Pause / resume |
+| Enter on results | Continue to the next level, or retry after a loss |
 
-Welding uses the side where the pickup is located relative to your vehicle. Approach a part from another angle to change its mounting side. Balance left and right fans or counter-steer the pull. Up to eight attachments fit on the chassis.
+## Contact welding
+
+There are no left/right mounting slots. The game finds contact between compound collision hulls fitted to the chassis and authored part geometry. Hold E while touching a loose object: its position and orientation are captured relative to the chassis, with only a short surface-alignment correction. Front, rear, upper, lower and angled contacts are supported. An already attached part can become the parent of another part, making a chain.
+
+The small orange contact marker and weld seam show the physical join. Parts keep their orientation, fans apply force and turning torque from their actual mounting transform, and cargo mass/offset affects balance. The rig's ground clearance and collision footprint grow with its assembled shape. Up to eight parts can be welded. Q detaches the newest leaf without breaking a parent out from under its children. A supporting umbrella keeps the canopy pose in which a child was welded.
 
 ## Parts that change the machine
 
-- **Desk fan:** adds continuous thrust and a steering pull when mounted off-center. Two opposing fans can balance each other.
+- **Desk fan:** adds continuous thrust in its mounted direction, plus turning torque from its actual lever arm. Think about which way a fan faces before welding it.
 - **Fire extinguisher:** unlocks pressure boost. Hold Shift to spend pressure, then release it to recharge.
 - **Umbrella:** slows descent while Space is held. Especially useful after the second loading ramp.
 - **Mini fridge:** adds substantial mass. Acceleration decreases, while traction and resistance to wind and fan imbalance improve.
@@ -59,7 +64,15 @@ Pass the three illuminated checkpoint frames in sequence and reach **EXIT / EXTR
 2. **Pressure shutter:** hold Shift with an extinguisher, or bring two fans to drive the mechanism continuously.
 3. **Wind lift:** hold Space with an umbrella to catch the air, or use a fridge as the counterweight.
 
-The barriers remain solid until the appropriate mechanism is active. A moving cross-traffic crusher guards the middle sector. Green field-repair kits restore integrity and pressure when needed. Finish with a faster time, more rescued cargo or higher integrity to improve your salvage rating; your best score is saved locally in the browser.
+The barriers remain solid until the appropriate mechanism is active. A moving cross-traffic crusher guards the middle sector. Green field-repair kits restore integrity and pressure when needed. Finish with a faster time, more rescued cargo or higher integrity to improve your salvage rating.
+
+## Random salvage and level progression
+
+Each round creates 10–16 loose objects with randomized types, positions and orientation. Generation guarantees a reachable starting object and the required power/lift resources before their gates. Optional combinations vary rather than repeating the same line of pickups.
+
+After a clear, **NEXT LEVEL** advances the level counter, carries campaign score forward and starts a new layout with a fresh rig. Retrying rerolls the current level. Difficulty rises gradually: the first round allows 180 seconds; later rounds reduce toward a 110-second minimum, with faster crusher movement and stronger wind. Difficulty caps while levels continue.
+
+The highest unlocked level and personal best are stored in this browser. The title menu can continue at that level or start again at level 1; it does not resume a half-finished round. A `?seed=14` URL can reproduce a starting layout for debugging and sharing.
 
 ## Visual direction
 
@@ -73,7 +86,7 @@ All scenery and part models are authored in code; all material maps and signs ar
 
 ## Scope
 
-This short game contains one yard, four attachment types, three mechanical gates and a complete start/pause/win/fail/restart loop. The handling is deterministic arcade physics; attachments use predefined mounting positions. Desktop keyboard play is the supported input method. Mobile touch controls, gamepads, multiplayer and a longer campaign are outside this build. A local personal best is stored; a run does not resume after closing the page.
+This short game contains one yard, four attachment types, three mechanical gates and a complete start/pause/win/fail/restart loop. The handling is deterministic arcade physics. Contact welding uses fitted compound convex hulls, not a full per-triangle rigid-body solver. The assembly moves as one arcade body; supporting parts do not bend or break under joint stress. Desktop keyboard play is the supported input method. Mobile touch controls, gamepads, multiplayer and a longer campaign are outside this build. Local unlocked-level and personal-best records are stored; a live round does not resume after closing the page.
 
 ## Development
 
@@ -86,7 +99,9 @@ The tests exercise the actual simulation: lifecycle transitions, attachment side
 
 | File | Responsibility |
 | --- | --- |
-| `src/simulation.js` | Pure 120 Hz simulation, world dimensions, terrain and state transitions |
+| `src/simulation.js` | 120 Hz simulation, level lifecycle, terrain, cargo forces and state transitions |
+| `src/attachments.js` | Convex contact geometry, exact mount transforms, chain contacts and rig hull bounds |
+| `src/levels.js` | Seeded salvage generation, guaranteed resources and capped difficulty |
 | `src/environment.js` | Instanced industrial scenery and shared-height terrain rendering |
 | `src/vehicle.js` | Detailed mechanical character, visible mounts and animated parts |
 | `src/main.js` | Rendering, camera, keyboard input, HUD and effects |

@@ -1,25 +1,41 @@
 # Verification
 
-Build: **JUNKBOUND 0.3.0**. Tested on 2 December 2026.
+Build: **JUNKBOUND 0.4.0**. Tested on 2 December 2026.
 
-## Simulation
+## Automated checks
 
-Run `npm test` for **15 passing checks** against the actual exported simulation. The suite covers lifecycle, fixed-step movement, attachment side and mass, pressure recovery, jump/glide, the three real gate mechanisms and their alternate solutions, timeout, container and roof collision, moving crusher damage/cooldown and one-use repairs.
+`npm test` passes **39 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
 
-`tests/driving.test.mjs` completes the course using normal forward/turn/brake/boost/jump inputs and the same proximity attachment API as E. It never writes to simulation position, velocity, checkpoints, time, pickups or health. Measured run: **35.867 seconds**, **93.515 meters**, **100 integrity**, **0 collisions**, **0 crusher hits**, **3.150 seconds boosting** and **3.958 seconds airborne**. It collects an actual fan, extinguisher and umbrella and opens the canopy. The test prints the reproducible result as `FULL_COURSE_INPUT_ONLY_EVIDENCE`.
+- Contact must be within 0.18 game units of fitted convex surfaces. Tests cover front, rear, left, right, top, underside, chassis yaw, all prop Euler axes, part-on-part chains, no-overlap correction, exact detach pose and the empty corner around a round fan cage.
+- Underbody cargo increases ground clearance; the collision footprint and center of mass follow actual mounts. Tests check solid loose-prop contact windows, directional fan forces, lever-arm torque, pressure recovery, jump/glide, gates, repairs, hazards and timeout.
+- Random generation checks **1,800 courses** across 300 seeds and six difficulty levels for resource availability, spacing, bounds and capped difficulty. This is generation validation, not a claim that all those courses have been played through.
+- The real Three.js CPU scene checks mount matrices, child transforms, weld seam normals, locked canopy poses and resource reuse. Actual raycasting verifies visible parent surfaces near contact witnesses. A minimal 2D context is used for labels; this is not GPU rendering coverage.
+
+## Input-only complete runs
+
+`tests/driving.test.mjs` drives and welds through two successive generated levels using normal forward/turn/brake/boost/jump inputs and the same contact-weld API as E. It never writes to player position, velocity, time, pickups, health, cargo or gate state.
+
+| Result | Level 1 | Level 2 |
+| --- | ---: | ---: |
+| Seed | 14 | 557566288 |
+| Time | 83.525 / 180 s | 45.408 / 175 s |
+| Integrity | 94 | 100 |
+| Distance | 98.855 | 92.912 |
+| Contact welds | 8 | 4 |
+| Crusher hits | 1 | 0 |
+
+The test verifies different layouts/seeds, successful next-level advancement, reduced time limit, preserved score and actual part-on-part welds. Campaign score after both clears: **7,530**. The recorded data is emitted as `SEEDED_INPUT_ONLY_EVIDENCE`.
 
 ## Browser inspection
 
-The local game was opened in a real desktop browser at 1280 × 720. The WebGL scene, title screen, industrial yard, generated material maps, character and pickup rings rendered. Starting a run, welding the initial fan with E, driving with W and opening pause with Esc were observed. The attached fan appeared on the vehicle and in the HUD.
+The actual WebGL game was opened in a desktop browser. The level indicator, randomized loose props, true contact weld prompt and assembled part rendered. Using real keyboard input with seed 14, steering toward the initial extinguisher and holding E while driving welded it to the front of the chassis at approximately local (-0.123, -0.648, -0.861), rather than a side slot. Q detached it at that pose and E welded it again. Retry changed seed 14 to 557566288 while retaining level 1.
 
-The CPU tests check the entire route to extraction. A complete run using only manual browser input has not been verified. No measured frame-rate guarantee is made. Mobile, gamepad and non-WebGL environments were not tested.
+The integration review also corrected an empty-parts HUD reset and kept camera orbit available while parked for assembly inspection. Highest unlocked level persistence is implemented in browser local storage. A full manual browser clear of both levels, browser-storage survival across device changes, mobile/gamepad input and a measured GPU FPS guarantee are not claimed.
 
-The final standalone HTML was served over HTTP and independently opened in the browser. Its WebGL scene and E welding rendered correctly. Help opening/closing and Q dropping were also checked in the regular build. Direct `file://` launch was not verified.
-
-The 0.3 graphics pass was inspected in a real browser: the sunlit matte workshop, painted course, rounded original models, compact menu and clearer HUD rendered. No shader compilation errors were observed. Geometry/state checks also verified umbrella open/close, pressure jets, repeated attach/drop resource reuse, shared crusher pose, repair visibility and pause freeze. Render telemetry is available as a read-only canvas data attribute for debugging; a single CPU render duration is not presented as a GPU frame-rate benchmark.
+No browser shader/runtime errors were observed during the contact-welding inspection. CPU render timing telemetry is not presented as a GPU FPS benchmark.
 
 ## Packaging
 
-`npm run build` copies the local dependencies and game into `dist/`. No build-time download, secret or account is required. Three.js is bundled under its original MIT license.
+`npm run build` includes all runtime dependencies locally. The single-file HTML and static ZIP do not require a server API, sign-in, installation, external font, remote asset or secret to play over HTTP. Direct file-scheme launch is not verified in the development browser. The OpenGame ZIP has index.html at its root and the original Three.js MIT license in vendor/.
 
-The OpenGame ZIP contains `index.html` at its root with `src/` and `vendor/`. It is a prepared static build, not proof of OpenGame upload, platform approval or competition entry.
+OpenGame upload, platform review and competition entry are separate from the verified GitHub Pages preview and are not completed by this build.

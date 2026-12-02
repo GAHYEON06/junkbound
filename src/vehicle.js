@@ -116,9 +116,14 @@ export function createVehicle(scene){
   const lid=rounded(head,[.225,.22,.025],teal,-.105,.015,-.397,.04);lid.visible=false;
   const ear=cylinder(head,.065,.035,tealShade,.381,-.015,.025,20);ear.rotation.z=Math.PI/2;
   const antenna=new THREE.Group();antenna.position.set(.25,.64,.18);rig.add(antenna);tube(antenna,[0,0,0],[.055,.45,.035],.013,dark);sphere(antenna,.037,orange,.055,.48,.035);
-  const slots=new THREE.Group();rig.add(slots);const attached=new Map(),pool=new Map();let wheelSpin=0,lastYaw=0,lastVertical=0,impact=0,previousSpeed=0;
+  const mounts=new THREE.Group();mounts.name='Contact-mounted parts';rig.add(mounts);
+  const welds=new THREE.Group();welds.name='Contact weld seams';rig.add(welds);
+  const attached=new Map(),pool=new Map(),contactNormal=new THREE.Vector3();let wheelSpin=0,lastYaw=0,lastVertical=0,impact=0,previousSpeed=0;
   function acquire(type){return pool.get(type)?.pop()||makePart(type);}
-  function release(object){slots.remove(object);const type=object.userData.type,list=pool.get(type)||[];if(list.length<8){list.push(object);pool.set(type,list);}}
+  function release(object){mounts.remove(object);if(object.userData.weldPatch)welds.remove(object.userData.weldPatch);const type=object.userData.type,list=pool.get(type)||[];if(list.length<8){list.push(object);pool.set(type,list);}}
+  function weldPatch(){const patch=new THREE.Group();patch.name='Short weld at actual contact';rounded(patch,[.105,.012,.064],dark,0,0,0,.012);instances(patch,geo('contact-weld-bead',()=>new THREE.SphereGeometry(.011,8,6)),brass,Array.from({length:5},(_,i)=>({p:[-.04+i*.02,.01,Math.sin(i*2)*.003],s:[1,.68,1.15]})));return patch;}
+  function hasPose(part){return part.position&&Number.isFinite(part.position.x)&&Number.isFinite(part.position.y)&&Number.isFinite(part.position.z);}
+  function orient(object,part){const q=part.quaternion,r=part.rotation;if(q&&[q.x,q.y,q.z,q.w].every(Number.isFinite)){object.quaternion.set(q.x,q.y,q.z,q.w).normalize();}else if(Array.isArray(r)){object.rotation.set(Number(r[0])||0,Number(r[1])||0,Number(r[2])||0);}else if(typeof r==='number'){object.rotation.set(0,r,0);}else{object.rotation.set(Number(r?.x)||0,Number(r?.y)||0,Number(r?.z)||0,r?.order||'XYZ');}}
   function update(s,dt){
     dt=clamp(Number.isFinite(dt)?dt:0,0,.1);if(s.phase&&s.phase!=='playing'&&s.phase!=='menu')dt=0;const pos=s.position||{x:0,y:0,z:0},v=s.velocity||{x:0,y:0,z:0},time=Number(s.time)||0,speed=Math.hypot(v.x||0,v.z||0),yaw=Number(s.yaw)||0;
     root.position.set(pos.x||0,pos.y||0,pos.z||0);root.rotation.y=-yaw;
@@ -132,8 +137,23 @@ export function createVehicle(scene){
     const blink=THREE.MathUtils.euclideanModulo(time+1.15,4.7);lid.visible=blink<.115;lid.position.y=.015+(blink<.115?Math.abs(blink-.0575)/.0575*.075:0);pupil.position.x=damp(pupil.position.x,steering*.012,7,dt);
     antenna.rotation.z=-steering*.035+Math.sin(time*11)*Math.min(.045,speed*.006);tail.material=s.boosting?red:amber;
     const parts=s.attached||[],ids=new Set(parts.map(p=>p.id));for(const [id,o]of attached)if(!ids.has(id)){release(o);attached.delete(id);}
-    parts.forEach((part,i)=>{let object=attached.get(part.id);if(!object){object=acquire(part.type);object.userData.reset?.();slots.add(object);attached.set(part.id,object);const side=part.side==='left'?-1:part.side==='right'?1:(Number(part.side)||((i%2)*2-1));object.position.set(side*.69,.42,(Math.floor(i/2)-.5)*.67);object.rotation.z=-side*.1;if(!object.userData.mount){const mount=new THREE.Group();tube(mount,[0,0,0],[-side*.33,-.1,0],.034,tealShade);rounded(mount,[.09,.095,.14],orange,0,0,0,.025);object.add(mount);object.userData.mount=mount;object.userData.mountSide=side;}else object.userData.mount.scale.x=side/(object.userData.mountSide||side);}
-      object.userData.animate?.(s,dt);
+    parts.forEach((part,i)=>{
+      // Gameplay poses belong to the simulation. Missing poses never fall back
+      // to side slots. Only the separate title-screen preview uses old poses.
+      const posed=hasPose(part),preview=s.phase==='menu'&&!posed;
+      if(!posed&&!preview){const stale=attached.get(part.id);if(stale)stale.visible=false;return;}
+      let object=attached.get(part.id);
+      if(!object){object=acquire(part.type);object.userData.reset?.();mounts.add(object);attached.set(part.id,object);object.userData.weldAge=0;if(part.type==='umbrella')object.userData.openAmount=(s.phase==='menu'||(part.canopyLocked?part.lockedCanopyOpen:s.gliding||s.canopyOpen||part.open))?1:0;}
+      object.visible=true;object.name='Mounted part / '+part.id;object.userData.attachmentId=part.id;
+      if(posed){object.position.set(part.position.x,part.position.y,part.position.z);orient(object,part);}
+      else{const side=part.side==='left'?-1:part.side==='right'?1:(Number(part.side)||((i%2)*2-1));object.position.set(side*.69,.42,(Math.floor(i/2)-.5)*.67);object.rotation.set(0,0,-side*.1);}
+      const contact=part.contact,point=contact?.point,normal=contact?.normal;
+      if(posed&&point&&normal&&[point.x,point.y,point.z,normal.x,normal.y,normal.z].every(Number.isFinite)){
+        const patch=object.userData.weldPatch||(object.userData.weldPatch=weldPatch());if(patch.parent!==welds)welds.add(patch);patch.visible=true;patch.position.set(point.x,point.y,point.z);contactNormal.set(normal.x,normal.y,normal.z);if(contactNormal.lengthSq()<1e-9)contactNormal.set(0,1,0);contactNormal.normalize();patch.quaternion.setFromUnitVectors(up,contactNormal);object.userData.weldAge+=dt;patch.scale.setScalar(1+Math.max(0,1-object.userData.weldAge/.35)*.08);
+      }else if(object.userData.weldPatch)object.userData.weldPatch.visible=false;
+      // Supporting canopies keep the exact pose in which their child was welded.
+      const animationState=part.type==='umbrella'&&part.canopyLocked?{...s,canopyOpen:!!part.lockedCanopyOpen,gliding:!!part.lockedCanopyOpen&&s.gliding}:s;
+      object.userData.animate?.(animationState,dt);
     });
   }
   return {root,update};
