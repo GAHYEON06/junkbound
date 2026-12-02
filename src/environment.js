@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {WORLD,terrainHeight,hazardPose} from './simulation.js?v=0.3.1';
+import {WORLD,terrainHeight,hazardPose} from './simulation.js?v=0.3.2';
 
 // Daylight workshop art direction. Layout and moving collision volumes are
 // shared with simulation; only authored scenery and presentation live here.
@@ -29,7 +29,7 @@ export function createEnvironment(scene){
  function sign(text,x,y,z,width,color='#344f58',bg='#faf1d7',angle=0){const c=document.createElement('canvas');c.width=1024;c.height=256;const ctx=c.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,1024,256);ctx.fillStyle=color;ctx.font='900 132px Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,140);const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;textures.push(texture);const material=new T.MeshBasicMaterial({map:texture});materials.push(material);const o=mesh(own(new T.PlaneGeometry(width,width/4)),material);o.position.set(x,y,z);o.rotation.y=angle;return o;}
  // Exact six obstacle volumes. Broad panels, corner castings and restrained
  // corrugation replace photoreal grunge and tiny repeated rivet noise.
- WORLD.obstacles.forEach((o,i)=>{const a=i%3===0?m.teal:i%3===1?m.orange:m.cream;box(a,o.x,o.y+o.h/2,o.z,o.w,o.h,o.d);for(const side of [-1,1]){box(m.navy,o.x+side*(o.w/2-.08),o.y+o.h/2,o.z,.16,o.h+.08,o.d+.05);for(let n=0;n<12;n++)box(a,o.x+side*(o.w/2+.04),o.y+o.h/2,o.z-o.d/2+.45+n*(o.d-.9)/11,.09,o.h-.3,.15);}for(const y of [.1,o.h-.1])box(m.white,o.x,o.y+y,o.z+o.d/2+.05,o.w-.2,.12,.08);for(const x of [-.65,.65])cyl(m.steel,o.x+x,o.y+o.h/2,o.z+o.d/2+.1,.035,o.h-.4);});
+ WORLD.obstacles.forEach((o,i)=>{const a=i%3===0?m.teal:i%3===1?m.orange:m.cream;box(a,o.x,o.y+o.h/2,o.z,o.w,o.h,o.d);for(const side of [-1,1]){box(m.navy,o.x+side*(o.w/2+.025),o.y+o.h/2,o.z,.06,o.h+.08,o.d+.05);for(let n=0;n<12;n++)box(a,o.x+side*(o.w/2+.08),o.y+o.h/2,o.z-o.d/2+.45+n*(o.d-.9)/11,.06,o.h-.3,.15);}for(const y of [.1,o.h-.1])box(m.white,o.x,o.y+y,o.z+o.d/2+.05,o.w-.2,.12,.08);for(const x of [-.65,.65])cyl(m.steel,o.x+x,o.y+o.h/2,o.z+o.d/2+.1,.035,o.h-.4);});
  // Staged architectural landmarks: sorting shed, power hall, lifting hangar.
  function roof(x,z,w,d,h,material){const shape=new T.Shape();shape.moveTo(-w/2,0);shape.lineTo(0,2);shape.lineTo(w/2,0);shape.lineTo(w/2,-.18);shape.lineTo(-w/2,-.18);shape.closePath();const o=mesh(own(new T.ExtrudeGeometry(shape,{depth:d,bevelEnabled:false})),material);o.position.set(x,h,z-d/2);o.castShadow=true;return o;}
  function workshop(x,z,w,d,h,accent,pitched=true){box(m.cream,x,h/2,z,w,h,d);box(accent,x,h*.18,z+d/2+.05,w,.85,.1);for(let j=0;j<3;j++){const xx=x-w/2+1.3+j*(w-2.6)/2;box(m.navy,xx,h*.58,z+d/2+.07,1.6,1.8,.08);box(m.tealLight,xx,h*.65,z+d/2+.12,1.35,1.2,.04);box(m.white,xx,h*.65,z+d/2+.16,.06,1.25,.04);}if(pitched)roof(x,z,w+.7,d+.7,h+.3,accent);}

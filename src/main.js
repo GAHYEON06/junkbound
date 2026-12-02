@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import {createSimulation,PARTS,WORLD,terrainHeight} from './simulation.js?v=0.3.1';
-import {createEnvironment} from './environment.js?v=0.3.1';
-import {createVehicle,makePart} from './vehicle.js?v=0.3.1';
-import {createAudio} from './audio.js?v=0.3.1';
-import {createEffects,createPostProcessing} from './effects.js?v=0.3.1';
+import {createSimulation,PARTS,WORLD,terrainHeight} from './simulation.js?v=0.3.2';
+import {createEnvironment} from './environment.js?v=0.3.2';
+import {createVehicle,makePart} from './vehicle.js?v=0.3.2';
+import {createAudio} from './audio.js?v=0.3.2';
+import {createEffects,createPostProcessing} from './effects.js?v=0.3.2';
 
 const $=id=>document.getElementById(id),canvas=$('game');
 let renderer;
@@ -70,9 +70,9 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last
  else{const heading=s.yaw+orbit,back=new THREE.Vector3(-Math.sin(heading)*6.6+Math.cos(heading)*.7,3.55,Math.cos(heading)*6.6+Math.sin(heading)*.7);desired.set(s.position.x+back.x,s.position.y+back.y,s.position.z+back.z);lookAt.set(s.position.x+Math.sin(heading)*.9,s.position.y+.68,s.position.z-Math.cos(heading)*.9);if(!drag)orbit=THREE.MathUtils.damp(orbit,0,.5,dt);}
  if(frame===0)cameraPos.copy(desired);else cameraPos.lerp(desired,1-Math.exp(-dt*4));camera.position.copy(cameraPos).add(effects.offset);camera.lookAt(lookAt);camera.fov=THREE.MathUtils.damp(camera.fov,44+Math.min(7,Math.hypot(s.velocity.x,s.velocity.z)*.45)+(s.boosting?5:0),4,dt);camera.updateProjectionMatrix();
  sun.position.set(s.position.x-18,25,s.position.z+12);sun.target.position.set(s.position.x,0,s.position.z-7);
- hud(s);const t=performance.now();renderer.info.reset();if($('quality').value==='low')renderer.render(scene,camera);else post.render(scene,camera,elapsed,s.boosting);renderMs=performance.now()-t;frame++;if(frame%30===0)canvas.dataset.telemetry=JSON.stringify({version:'0.3.1',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,renderMs:Math.round(renderMs*10)/10,frame});if(frame%4===0)renderer.shadowMap.needsUpdate=true;
+ hud(s);const t=performance.now();renderer.info.reset();if($('quality').value==='low')renderer.render(scene,camera);else post.render(scene,camera,elapsed,s.boosting);renderMs=performance.now()-t;frame++;if(frame%30===0)canvas.dataset.telemetry=JSON.stringify({version:'0.3.2',calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,renderMs:Math.round(renderMs*10)/10,frame});if(frame%4===0)renderer.shadowMap.needsUpdate=true;
 }
 renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;requestAnimationFrame(animate);
 renderer.info.autoReset=false;
 // Read-only telemetry for reproducible development checks; never changes gameplay.
-window.junkbound={snapshot:()=>JSON.parse(JSON.stringify(sim.state)),renderInfo:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,renderMs,frame}),version:'0.3.1'};
+window.junkbound={snapshot:()=>JSON.parse(JSON.stringify(sim.state)),renderInfo:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,renderMs,frame}),version:'0.3.2'};
