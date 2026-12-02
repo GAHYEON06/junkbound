@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "JUNKBOUND - Salvage Run",
+  "tagline": "auto",
+  "description": "Build wrong. Escape right. Weld salvaged appliances onto a one-wheeled machine, use their weight and thrust to overcome three mechanical gates, and escape randomized salvage yards before lockdown.",
+  "genre": "auto",
+  "kind": "game",
+  "build": {
+    "command": "node scripts/build-opengame.mjs",
+    "output": "opengame-dist"
+  },
+  "controls": "auto",
+  "players": {
+    "mode": "single"
+  }
+}

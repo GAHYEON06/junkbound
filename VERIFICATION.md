@@ -1,10 +1,10 @@
 # Verification
 
-Build: **JUNKBOUND 0.4.1**. Tested on 2 December 2026.
+Build: **JUNKBOUND 0.5.0**. Tested on 2 December 2026.
 
 ## Automated checks
 
-`npm test` passes **40 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
+`npm test` passes **45 tests** with zero failures. The suite exercises the actual simulation and fitted contact geometry, plus real Three.js CPU scene objects.
 
 - Contact must be within 0.18 game units of fitted convex surfaces. Tests cover front, rear, left, right, top, underside, chassis yaw, all prop Euler axes, part-on-part chains, no-overlap correction, exact detach pose and the empty corner around a round fan cage.
 - Underbody cargo increases ground clearance; the collision footprint and center of mass follow actual mounts. Tests check solid loose-prop contact windows, directional fan forces, lever-arm torque, pressure recovery, jump/glide, gates, repairs, hazards and timeout.
@@ -43,3 +43,9 @@ No browser shader/runtime errors were observed during the contact-welding inspec
 `npm run build` includes all runtime dependencies locally. The single-file HTML and static ZIP do not require a server API, sign-in, installation, external font, remote asset or secret to play over HTTP. Direct file-scheme launch is not verified in the development browser. The OpenGame ZIP has index.html at its root and the original Three.js MIT license in vendor/.
 
 OpenGame upload, platform review and competition entry are separate from the verified GitHub Pages preview and are not completed by this build.
+
+## First-play polish, version 0.5.0
+
+Added live contextual advice, per-part contact descriptions, actual gate readiness and distance, a four-stop route indicator, a nearby first-part highlight and P as a second pause key. Advice respects collected salvage, the eight-part cap and physically locked umbrellas. Five new tests exercise these branches without mutating simulation state.
+
+Browser inspection at the default narrow window and 1024 x 640 confirmed readable advice clear of the vehicle. Real W/A/E input welded an extinguisher to the chassis and changed the first gate to READY; P paused and resumed. No browser warnings or errors were recorded in that inspection. OpenGame hosting of this new version is pending separate deployment approval; the previously published release is unchanged.

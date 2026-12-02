@@ -1,8 +1,8 @@
 // Deterministic arcade physics for a small wheeled creature built from scrap.
 // Rendering, audio and input devices are intentionally outside this module.
-import {createLevel,normalizeSeed} from './levels.js?v=0.4.1';
-import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter} from './attachments.js?v=0.4.1';
-export {getAttachmentCandidate} from './attachments.js?v=0.4.1';
+import {createLevel,normalizeSeed} from './levels.js?v=0.5.0';
+import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter} from './attachments.js?v=0.5.0';
+export {getAttachmentCandidate} from './attachments.js?v=0.5.0';
 export const PARTS=Object.freeze({
   fan:Object.freeze({type:'fan',name:'Desk Fan',mass:2.4,color:'#7fb6ac',description:'Adds constant thrust. Mount it off-center and the whole contraption pulls to one side.'}),
   extinguisher:Object.freeze({type:'extinguisher',name:'Fire Extinguisher',mass:4,color:'#bb563e',description:'Hold BOOST to spend pressure on a powerful burst. Pressure recovers when you coast.'}),

@@ -1,6 +1,6 @@
 {
   "name": "junkbound",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "A tactile 3D salvage-and-escape game. Build wrong. Escape right.",
