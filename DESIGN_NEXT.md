@@ -1,3 +1,5 @@
+> Superseded by the creator-approved cliff-climbing direction on 2 December 2026. This magnetic-crawler proposal was not implemented.
+
 # Proposed next direction: magnetic crawler
 
 Status: design proposal only. The current wheeled game has not been replaced.

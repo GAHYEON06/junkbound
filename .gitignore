@@ -6,3 +6,4 @@ node_modules/
 !.env.example
 .opengame/
 opengame-dist/
+cliff-export/

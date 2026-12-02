@@ -1,13 +1,13 @@
 {
   "$schema": "https://opengame.io/schema/opengame.json",
-  "title": "JUNKBOUND - Salvage Run",
+  "title": "JUNKBOUND - Above the Storm",
   "tagline": "auto",
-  "description": "Build wrong. Escape right. Weld salvaged appliances onto a one-wheeled machine, use their weight and thrust to overcome three mechanical gates, and escape randomized salvage yards before lockdown.",
+  "description": "Climb a wall of broken stone. Link chalk-marked holds, leap across gaps, shelter on narrow camp ledges, and survive rockfall and crosswinds on your way above the storm.",
   "genre": "auto",
   "kind": "game",
   "build": {
     "command": "node scripts/build-opengame.mjs",
-    "output": "opengame-dist"
+    "output": "cliff-export"
   },
   "controls": "auto",
   "players": {
