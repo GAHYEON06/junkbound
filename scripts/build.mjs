@@ -1,0 +1,16 @@
+import fs from 'node:fs/promises';
+await fs.mkdir('dist',{recursive:true});
+for(const item of ['index.html','src','vendor'])await fs.cp(item,`dist/${item}`,{recursive:true});
+const data=code=>'data:text/javascript;base64,'+Buffer.from(code).toString('base64');
+const modules={};
+for(const name of ['simulation','environment','vehicle','audio','main']){
+ let code=await fs.readFile(`src/${name}.js`,'utf8');
+ for(const [dependency,url]of Object.entries(modules))code=code.replaceAll(`'./${dependency}.js'`,JSON.stringify(url));
+ modules[name]=data(code);
+}
+let html=await fs.readFile('index.html','utf8');
+html=html.replace('<link rel="stylesheet" href="./src/style.css">',`<style>${await fs.readFile('src/style.css','utf8')}</style>`);
+html=html.replace('./vendor/three.module.js',data(await fs.readFile('vendor/three.module.js','utf8')));
+html=html.replace('<script type="module" src="./src/main.js"></script>',`<script type="module">import ${JSON.stringify(modules.main)};</script>`);
+await fs.writeFile('dist/JUNKBOUND.html',html);
+console.log(`Built static game and standalone JUNKBOUND.html (${Buffer.byteLength(html)} bytes).`);
