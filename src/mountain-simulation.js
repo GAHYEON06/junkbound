@@ -1,11 +1,25 @@
 // Cargo mountain controller: fixed stepping, true contact poses and real drop-offs.
-import {PARTS} from './parts.js?v=0.7.2';
-export {PARTS} from './parts.js?v=0.7.2';
-import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainSlope,onMountainRoad,mountainLayout} from './mountain-course.js?v=0.7.2';
-import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter,rigSupportHeight,PART_BOUNDS} from './attachments.js?v=0.7.2';
+import {PARTS} from './parts.js?v=0.7.3';
+export {PARTS} from './parts.js?v=0.7.3';
+import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainSlope,onMountainRoad,mountainLayout,mountainWallBoundary} from './mountain-course.js?v=0.7.3';
+import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter,rigSupportHeight,rigColliders,localToWorld,PART_BOUNDS} from './attachments.js?v=0.7.3';
 function looseSupport(p,position=p.position){
  const b=PART_BOUNDS[p.type];let floor=-120;for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){const d=transformDirection(p.rotation,{x,y,z}),wx=position.x+d.x,wz=position.z+d.z;if(onMountainRoad(wx,wz))floor=Math.max(floor,mountainHeight(wx,wz)-d.y+.025);}return floor;
 }
+
+// Sample fitted solids, not the empty space inside a large cargo bounding sphere.
+// Box face grids and 16-sided curved solids share their authored contact poses.
+export function mountainRigWallSamples(state){
+ const points=[];
+ for(const c of rigColliders(state)){
+  const add=p=>{const m=c.matrix;points.push(localToWorld(state,{x:c.center.x+m[0]*p.x+m[1]*p.y+m[2]*p.z,y:c.center.y+m[3]*p.x+m[4]*p.y+m[5]*p.z,z:c.center.z+m[6]*p.x+m[7]*p.y+m[8]*p.z}));};
+  if(c.kind==='box'){for(const x of [-c.half.x,0,c.half.x])for(const y of [-c.half.y,0,c.half.y])for(const z of [-c.half.z,0,c.half.z])add({x,y,z});}
+  else if(c.kind==='cylinder'){const axes=['x','y','z'].filter(a=>a!==(c.axis||'y'));for(const h of [-c.halfHeight,0,c.halfHeight])for(let i=0;i<16;i++){const p={x:0,y:0,z:0};p[c.axis||'y']=h;p[axes[0]]=Math.cos(i*Math.PI/8)*c.radius;p[axes[1]]=Math.sin(i*Math.PI/8)*c.radius;add(p);}}
+  else {for(let j=0;j<=4;j++)for(let i=0;i<16;i++){const t=j*Math.PI/4,a=i*Math.PI/8;add(c.kind==='dome'?{x:Math.cos(a)*c.radius*j/4,y:c.height*(1-(j/4)**2),z:Math.sin(a)*c.radius*j/4}:{x:Math.sin(t)*Math.cos(a)*c.radius,y:Math.cos(t)*c.radius,z:Math.sin(t)*Math.sin(a)*c.radius});}}
+ }
+ return points;
+}
+
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),BASE_MASS=12,STEP=1/120;
 export function createMountainSimulation(options={}){
  let seed=(options.seed??17)>>>0,round=0,events=[],accumulator=0,jumpHeld=false,lastWarning=-100,rockClock=0,hitCooldown=0,tipClock=0;
@@ -13,6 +27,27 @@ export function createMountainSimulation(options={}){
  function mass(){state.mass=BASE_MASS;const center={x:0,y:BASE_MASS*.3,z:0};for(const p of state.attached){const m=PARTS[p.type].mass,c=partMassCenter(p);state.mass+=m;for(const a of ['x','y','z'])center[a]+=c[a]*m;}for(const a of ['x','y','z'])center[a]/=state.mass;state.centerOfMass=center;state.salvageMass=state.mass-BASE_MASS;state.hull=rigFootprint(state);state.hullRadius=state.hull.radius;state.clearance=Math.max(.664,-rigVerticalBounds(state).minY+.012);}
  function floor(){return Math.max(mountainHeight(state.position.x,state.position.z)+state.clearance,rigSupportHeight(state,mountainGround));}
  function settle(){if(onMountainRoad(state.position.x,state.position.z,.12)){const f=floor();if(state.position.y<f){state.position.y=f;state.velocity.y=Math.max(0,state.velocity.y);state.grounded=state.velocity.y<.15;}}}
+ function constrainWall(){
+  const hull=state.hull,pos=state.position;let near=false;
+  // Most driving is well inside the lane: avoid rebuilding collider samples.
+  for(const dz of [hull.minZ,(hull.minZ+hull.maxZ)/2,hull.maxZ]){const r=roadAt(pos.z+dz);if(pos.x+hull.minX<r.x-r.halfWidth+.12){near=true;break;}}
+  if(!near)return false;
+  let penetration=0,normal={x:1,y:0,z:0};
+  for(const point of mountainRigWallSamples(state)){
+   // The inexpensive edge test avoids inverse-profile work for the open lane.
+   const r=roadAt(point.z);if(point.x>=r.x-r.halfWidth)continue;
+   const wall=mountainWallBoundary(point.y,point.z);
+   if(wall.active&&wall.x-point.x>penetration){penetration=wall.x-point.x;normal=wall.normal;}
+  }
+  if(penetration<=0)return false;
+  // At 120 Hz the maximum legal motion is <9 cm. Cap recovery of externally
+  // embedded fixtures as well, rather than teleporting the rig across the road.
+  state.position.x+=Math.min(penetration+.002,.20);
+  const inward=state.velocity.x*normal.x+state.velocity.z*normal.z;
+  if(inward<0){state.velocity.x-=inward*normal.x;state.velocity.z-=inward*normal.z;}
+  if(hitCooldown<=0){state.stats.collisions++;hitCooldown=.6;emit('notice','Mountain wall: keep your cargo clear of the rock face.');}
+  return true;
+ }
  function reset(phase,level=1,chosenSeed=seed,carry=0){
   const layout=mountainLayout(level,chosenSeed);const start=MOUNTAIN.camps[0],r=roadAt(start.z);
   Object.assign(state,{phase,level,seed:chosenSeed,difficulty:layout.difficulty,targetCargoMass:Math.min(26,18+(level-1)*2),salvageMass:0,position:{x:r.x,y:r.height+.664,z:start.z},velocity:{x:0,y:0,z:0},yaw:0,roll:0,pitch:0,time:0,health:100,energy:100,attached:[],pickups:[],mass:12,centerOfMass:{x:0,y:.3,z:0},clearance:.664,hullRadius:.92,grounded:true,gliding:false,canopyOpen:false,boosting:false,wind:0,rocks:[],rockWarning:null,checkpointIndex:0,checkpointZ:start.z,checkpointName:start.name,falls:0,summitProgress:0,slope:0,balance:1,totalScore:carry,campaignScore:carry,objective:{title:'BUILD YOUR CLIMB',description:'Touch salvage and hold E to weld. Carry at least one part to the summit.'},stats:{distance:0,maxSpeed:0,partsAttached:0,detaches:0,collisions:0,hazardHits:0,airTime:0,boostTime:0,score:0}});
@@ -58,12 +93,13 @@ export function createMountainSimulation(options={}){
   state.velocity.y-=(state.gliding?5.2:17.5)*dt;if(state.gliding)state.velocity.y=Math.max(state.velocity.y,-2.7);
   const travelSpeed=Math.hypot(state.velocity.x,state.velocity.z),speedLimit=(state.boosting?10.5:8.2)*clamp(response+.3,.55,1);if(travelSpeed>speedLimit){state.velocity.x*=speedLimit/travelSpeed;state.velocity.z*=speedLimit/travelSpeed;}
   state.position.x+=state.velocity.x*dt;state.position.z+=state.velocity.z*dt;state.position.y+=state.velocity.y*dt;
+  constrainWall();
   if(onMountainRoad(state.position.x,state.position.z,.12)&&state.position.y<=floor()){
    const landingFloor=floor();
    if(grounded||old.y>=landingFloor-.06){const impact=-state.velocity.y;state.position.y=landingFloor;state.velocity.y=0;state.grounded=true;state.gliding=false;if(!grounded&&impact>4){emit('land','Cargo landed.',{impact});if(impact>10){state.health=Math.max(0,state.health-(impact-10)*2);emit('damage','Hard landing.');}}}
    else {state.grounded=false;if(state.velocity.y<=0){state.position.z=old.z;state.velocity.z=0;}}
   }else state.grounded=false;
-  if(state.grounded){resolveLooseContacts(state);settle();}
+  if(state.grounded){resolveLooseContacts(state);constrainWall();settle();}
   const tilt=road.bank+com.x*.31+state.wind*.035+(turn*speed*.024),high=Math.max(0,com.y-.45),stabilityLoss=Math.abs(tilt)*(1+high*.9)+Math.abs(com.z)*Math.abs(slope)*.18;
   state.balance=clamp(1-stabilityLoss/1.05,0,1);state.roll+=(clamp(road.bank-com.x*.31-state.wind*.035-turn*speed*.024,-.65,.65)-state.roll)*(1-Math.exp(-5*dt));state.pitch+=(clamp(Math.atan(slope)*Math.cos(state.yaw)+com.z*.1,-.8,.8)-state.pitch)*(1-Math.exp(-6*dt));
   const weightOffset=com.x*Math.cos(state.yaw)+com.z*Math.sin(state.yaw),edge=Math.abs(state.position.x+weightOffset*.45-roadAt(state.position.z).x);

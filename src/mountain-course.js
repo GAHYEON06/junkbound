@@ -1,5 +1,5 @@
 // A single route definition drives terrain, scenery, cargo placement and support.
-import {createRng,normalizeSeed} from './levels.js?v=0.7.2';
+import {createRng,normalizeSeed} from './levels.js?v=0.7.3';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const POINTS=[
  [16,0,0,3.6],[0,0,-1.2,3.6],[-22,5,-3.5,3.8],[-40,10,-7,4.2],[-54,18,-.5,2.5],[-69,24,6.5,1.9],[-82,26,4.6,4.2],[-96,32,-2,3.2],[-104,33,-2.3,3.3],[-122,41,-7,4.2],[-140,53,-2,2.6],[-152,57,5,3.1],[-161,59,.8,3.1],[-172,64,-4,4.3],[-188,70,0,4.3],[-198,70,0,4.3]
@@ -40,3 +40,36 @@ export function mountainLayout(level,seed){
  return {pickups,difficulty:clamp((level-1)/10,0,1),seed};
 }
 
+
+// These exact cross-section knots are shared with the cliff mesh. The west face
+// rises immediately outside the tire support; the east flank falls into a valley.
+export const MOUNTAIN_FLANK_DISTANCES=Object.freeze([0,.15,.4,.9,1.8,3.5,7,14,25,45,65]);
+const WEST_RISE=[0,.32,1.05,2.8,5.8,10.5,17,25,34,43,49];
+const EAST_DROP=[0,-.3,-.9,-1.9,-3.6,-6.2,-10,-16,-24,-35,-44];
+function flankOffset(side,z,distance){
+ const d=Math.max(0,distance),values=side<0?WEST_RISE:EAST_DROP;
+ const scale=side<0?1+.10*Math.sin(z*.055):1+.08*Math.sin(z*.041+1);
+ let i=0;while(i<MOUNTAIN_FLANK_DISTANCES.length-2&&d>MOUNTAIN_FLANK_DISTANCES[i+1])i++;
+ const a=MOUNTAIN_FLANK_DISTANCES[i],b=MOUNTAIN_FLANK_DISTANCES[i+1],t=clamp((d-a)/(b-a),0,1);
+ return (values[i]+(values[i+1]-values[i])*t)*scale;
+}
+export function mountainFlankHeight(side,z,distance){const r=roadAt(z),edge=r.x+(side<0?-1:1)*r.halfWidth;return mountainHeight(edge,z)+flankOffset(side,z,distance);}
+export function mountainWallInfo(x,z){
+ const r=roadAt(z),edgeX=r.x-r.halfWidth,distance=edgeX-x,edgeHeight=mountainHeight(edgeX,z),active=z<=18&&z>=-198&&distance>=0;
+ const height=mountainFlankHeight(-1,z,Math.max(0,distance));
+ const e=.001,dx=(mountainFlankHeight(-1,z,Math.max(0,distance+e))-height)/e;
+ return {active,edgeX,edgeHeight,height,distance,normal:{x:dx/Math.hypot(dx,1),y:1/Math.hypot(dx,1),z:0}};
+}
+export function mountainWallAt(x,y,z){const w=mountainWallInfo(x,z);return w.active&&y<w.height;}
+export function mountainWallBoundary(y,z){
+ const r=roadAt(z),edgeX=r.x-r.halfWidth,edgeHeight=mountainHeight(edgeX,z);
+ if(z>18||z< -198||y>mountainFlankHeight(-1,z,65))return {active:false,x:edgeX,normal:{x:1,y:0,z:0}};
+ const boundaryAt=zz=>{const rr=roadAt(zz),ee=rr.x-rr.halfWidth,base=mountainHeight(ee,zz),scale=1+.10*Math.sin(zz*.055),rise=(y-base)/scale;
+ if(rise<=0)return ee;
+ let i=0;while(i<WEST_RISE.length-2&&rise>WEST_RISE[i+1])i++;
+ return ee-MOUNTAIN_FLANK_DISTANCES[i]-(MOUNTAIN_FLANK_DISTANCES[i+1]-MOUNTAIN_FLANK_DISTANCES[i])*clamp((rise-WEST_RISE[i])/(WEST_RISE[i+1]-WEST_RISE[i]),0,1);
+ };
+ const x=boundaryAt(z);
+ const derivative=(boundaryAt(z+.02)-boundaryAt(z-.02))/.04,n=Math.hypot(1,derivative);
+ return {active:true,x,normal:{x:1/n,y:0,z:-derivative/n}};
+}

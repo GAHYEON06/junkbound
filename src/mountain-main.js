@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import {createMountainSimulation,PARTS} from './mountain-simulation.js?v=0.7.2';
-import {roadAt,mountainHeight,MOUNTAIN} from './mountain-course.js?v=0.7.2';
-import {createMountainEnvironment} from './mountain-environment.js?v=0.7.2';
-import {createVehicle,makePart} from './vehicle.js?v=0.7.2';
-import {createAudio} from './audio.js?v=0.7.2';
-import {createEffects} from './effects.js?v=0.7.2';
+import {createMountainSimulation,PARTS} from './mountain-simulation.js?v=0.7.3';
+import {roadAt,mountainHeight,MOUNTAIN} from './mountain-course.js?v=0.7.3';
+import {createMountainEnvironment} from './mountain-environment.js?v=0.7.3';
+import {createVehicle,makePart} from './vehicle.js?v=0.7.3';
+import {createAudio} from './audio.js?v=0.7.3';
+import {createEffects} from './effects.js?v=0.7.3';
 
 // Summit of Scrap: one authoritative simulation, one exact pose for each prop.
 // Menus retain a sharp rendered frame rather than running a second animation.
-const VERSION='0.7.2',$=id=>document.getElementById(id),canvas=$('game');
+const VERSION='0.7.3',$=id=>document.getElementById(id),canvas=$('game');
 const clamp=THREE.MathUtils.clamp,pad=n=>String(Math.max(0,Math.floor(Number(n)||0))).padStart(2,'0');
 const text=(id,value)=>{const e=$(id),s=String(value);if(e.textContent!==s)e.textContent=s;};
 const storageKey='junkbound.mountain.settings.v1';

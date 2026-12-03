@@ -54,3 +54,7 @@ The local game and the single-file HTML were opened in a real WebGL browser. Men
 Independent actual-geometry audit: 13,376 road triangles, maximum sampled support disagreement 0.002982 m, no triangles over jump voids, no road/cliff seam mismatch, no inverted gap-cap columns. All 376 scree instances remain outside support, minimum tested vertex clearance 0.149 m.
 
 Actual Chrome WebGL boot and initial refrigerator welding/driving checked; no warning/error console messages. Full manual summit and real-device frame pacing remain unverified. OpenGame local check accepts 15 runtime files with no findings. OpenGame live release was not changed.
+
+
+## 0.7.3 cliff shelf
+Left uphill wall and right unsupported valley share renderer/physics profiles. 17 mountain tests pass including chassis/rotated cargo wall contact at coarse caller steps and no invisible downhill wall. Three input-only 19 kg summit runs still pass. Independent visible wall ray comparisons differ by at most 6.72 mm horizontally; road samples 2.982 mm; zero gap bridges. Real WebGL initial driving and refrigerator welding checked with no console warnings/errors. Manual summit and GPU frame pacing remain unverified. OpenGame live release unchanged.

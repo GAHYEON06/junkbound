@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createMountainSimulation} from '../src/mountain-simulation.js';
-import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainLayout} from '../src/mountain-course.js';
+import {createMountainSimulation,mountainRigWallSamples} from '../src/mountain-simulation.js';
+import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainLayout,mountainFlankHeight,mountainWallAt,mountainWallInfo,mountainWallBoundary,MOUNTAIN_FLANK_DISTANCES} from '../src/mountain-course.js';
 import {mountedWorldPose,pickupPose,rigSupportHeight,PART_BOUNDS,transformDirection} from '../src/attachments.js';
 const advance=(sim,n,input={})=>{for(let i=0;i<n;i++)sim.update(1/120,input);};
 const fixture=(type,x=0,y=.4,z=0)=>({id:'fixture-'+type,type,position:{x,y,z},rotation:{x:0,y:0,z:0},contact:{parentId:'chassis',point:{x,y,z},normal:{x:1,y:0,z:0}}});
@@ -82,4 +82,45 @@ test('bank joins are smooth and both authored jump voids remain unchanged',()=>{
  const epsilon=.001;for(const z of [-49,-76,-128,-151]){assert.ok(Math.abs(roadAt(z).bank)<1e-9);assert.ok(Math.abs((roadAt(z-epsilon).bank-roadAt(z+epsilon).bank)/(2*epsilon))<1e-4);}
  assert.deepEqual(MOUNTAIN.gaps,[{near:-99,far:-103.2},{near:-157,far:-160}]);
  for(const gap of MOUNTAIN.gaps){const z=(gap.near+gap.far)/2,r=roadAt(z);assert.equal(r.gap,true);assert.equal(mountainGround(r.x,z),-120);assert.equal(roadAt(gap.near).gap,false);assert.equal(roadAt(gap.far).gap,false);const rise=roadAt(gap.far).height-roadAt(gap.near).height;assert.ok(rise>0&&rise<.8,'landing lip became an unreachable uphill wall');}
+});
+
+
+test('shared shelf profile rises west, drops east and never fills road gaps',()=>{
+ for(const z of [12,-40,-69,-101,-122,-158,-188]){
+  const r=roadAt(z),left=r.x-r.halfWidth;
+  assert.equal(mountainFlankHeight(-1,z,0),mountainHeight(left,z));
+  for(let i=1;i<MOUNTAIN_FLANK_DISTANCES.length;i++){
+   const a=MOUNTAIN_FLANK_DISTANCES[i-1],b=MOUNTAIN_FLANK_DISTANCES[i],m=(a+b)/2;
+   assert.ok(mountainFlankHeight(-1,z,b)>mountainFlankHeight(-1,z,a));
+   assert.ok(mountainFlankHeight(1,z,b)<mountainFlankHeight(1,z,a));
+   assert.ok(Math.abs(mountainFlankHeight(-1,z,m)-(mountainFlankHeight(-1,z,a)+mountainFlankHeight(-1,z,b))/2)<1e-9);
+  }
+  const x=left-.7,y=mountainFlankHeight(-1,z,.7);
+  assert.ok(mountainWallAt(x,y-.01,z));assert.ok(!mountainWallAt(x,y+.01,z));
+  assert.ok(Math.abs(mountainWallBoundary(y,z).x-x)<1e-6);
+  assert.ok(!mountainWallAt(r.x,r.height,z));
+  if(r.gap)assert.equal(mountainGround(r.x,z),-120);
+ }
+});
+
+test('left wall stops chassis and extended rotated cargo under coarse caller timesteps',()=>{
+ for(const cargo of [false,true]){
+  const sim=fresh(),s=sim.state;setRoad(sim,-40);s.pickups=[];
+  if(cargo)s.attached=[{...fixture('fridge',-1.4,.55,.2),rotation:{x:0,y:.6,z:0}}];
+  // Begin outside contact, then drive toward the physical uphill flank.
+  s.yaw=-Math.PI/2;
+  for(let i=0;i<60;i++)sim.update(.1,{forward:1,boost:true});
+  assert.equal(s.falls,0);assert.ok(s.stats.collisions>0);
+  for(const p of mountainRigWallSamples(s)){
+   const w=mountainWallInfo(p.x,p.z);
+   assert.ok(!w.active||p.y>=w.height-.035,'fitted cargo point penetrated shared cliff');
+  }
+  assert.ok(s.position.x>roadAt(s.position.z).x-roadAt(s.position.z).halfWidth);
+ }
+});
+
+test('open downhill flank has no invisible collision wall',()=>{
+ const sim=fresh(),s=sim.state;setRoad(sim,-40);s.pickups=[];
+ s.position.x=roadAt(-40).x+roadAt(-40).halfWidth-.5;s.yaw=Math.PI/2;
+ advance(sim,90,{forward:1});assert.ok(s.position.x>roadAt(s.position.z).x+roadAt(s.position.z).halfWidth);assert.equal(s.stats.collisions,0);
 });
