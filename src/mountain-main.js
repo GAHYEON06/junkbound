@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import {createMountainSimulation,PARTS} from './mountain-simulation.js?v=0.7.0';
-import {roadAt,mountainHeight,MOUNTAIN} from './mountain-course.js?v=0.7.0';
-import {createMountainEnvironment} from './mountain-environment.js?v=0.7.0';
-import {createVehicle,makePart} from './vehicle.js?v=0.7.0';
-import {createAudio} from './audio.js?v=0.7.0';
-import {createEffects} from './effects.js?v=0.7.0';
+import {createMountainSimulation,PARTS} from './mountain-simulation.js?v=0.7.1';
+import {roadAt,mountainHeight,MOUNTAIN} from './mountain-course.js?v=0.7.1';
+import {createMountainEnvironment} from './mountain-environment.js?v=0.7.1';
+import {createVehicle,makePart} from './vehicle.js?v=0.7.1';
+import {createAudio} from './audio.js?v=0.7.1';
+import {createEffects} from './effects.js?v=0.7.1';
 
 // Summit of Scrap: one authoritative simulation, one exact pose for each prop.
 // Menus retain a sharp rendered frame rather than running a second animation.
-const VERSION='0.7.0',$=id=>document.getElementById(id),canvas=$('game');
+const VERSION='0.7.1',$=id=>document.getElementById(id),canvas=$('game');
 const clamp=THREE.MathUtils.clamp,pad=n=>String(Math.max(0,Math.floor(Number(n)||0))).padStart(2,'0');
 const text=(id,value)=>{const e=$(id),s=String(value);if(e.textContent!==s)e.textContent=s;};
 const storageKey='junkbound.mountain.settings.v1';
@@ -163,7 +163,7 @@ function frameLoop(now){requestAnimationFrame(frameLoop);const wallDt=Math.max(0
     cameraUpdate(state,dt,bootFrame||!menuFrameDrawn||dirty&&!active);sunUpdate(state);
     const start=performance.now();renderer.render(scene,camera);renderMs=performance.now()-start;frame++;bootFrame=false;dirty=false;menuFrameDrawn=true;
     if(!ready){ready=true;$('start').disabled=false;menuLabel();text('loading-note','');requestAnimationFrame(()=>$('start').focus({preventScroll:true}));}
-    if(frame%25===0||frame===1||state.phase!==previousPhase)canvas.dataset.telemetry=JSON.stringify({version:VERSION,phase:state.phase,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,renderMs:Math.round(renderMs*10)/10,frame,position:{...state.position},yaw:state.yaw,mass:state.mass,salvageMass:state.salvageMass,targetCargoMass:state.targetCargoMass,balance:state.balance,energy:state.energy,health:state.health,centerOfMass:state.centerOfMass,checkpointIndex:state.checkpointIndex,summitProgress:state.summitProgress,falls:state.falls,parts:state.attached.map(part=>({id:part.id,type:part.type,position:part.position,rotation:part.rotation,parent:part.contact?.parentId||null})),candidate:candidate?{id:candidate.pickupId||candidate.id,type:candidate.type}:null});
+    if(frame%25===0||frame===1||state.phase!==previousPhase)canvas.dataset.telemetry=JSON.stringify({version:VERSION,forest:environment.root?.userData.forest,phase:state.phase,calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,renderMs:Math.round(renderMs*10)/10,frame,position:{...state.position},yaw:state.yaw,mass:state.mass,salvageMass:state.salvageMass,targetCargoMass:state.targetCargoMass,balance:state.balance,energy:state.energy,health:state.health,centerOfMass:state.centerOfMass,checkpointIndex:state.checkpointIndex,summitProgress:state.summitProgress,falls:state.falls,parts:state.attached.map(part=>({id:part.id,type:part.type,position:part.position,rotation:part.rotation,parent:part.contact?.parentId||null})),candidate:candidate?{id:candidate.pickupId||candidate.id,type:candidate.type}:null});
   }else audio.update(state);
   if(wallTime-lastUI>.07||state.phase!==previousPhase){lastUI=wallTime;hud(state);}
 }

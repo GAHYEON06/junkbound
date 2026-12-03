@@ -4,7 +4,7 @@ A complete playable mountain delivery course built around the original wheeled j
 
 ## Play
 
-Public GitHub Pages preview: https://gahyeon06.github.io/junkbound/?v=0.7.0
+Public GitHub Pages preview: https://gahyeon06.github.io/junkbound/?v=0.7.1
 
 Run `npm start` for http://127.0.0.1:8767/. Use `?seed=14` for reproducible salvage. `npm test` runs the full suite; `npm run build` writes the static export and standalone HTML. `opengame check . --build --json` validates the separate mountain-only export.
 
@@ -36,3 +36,9 @@ See VERIFICATION.md for evidence and limits. Three.js r170 is vendored under MIT
 ## Publishing
 
 The public OpenGame game at https://opengame.io/g/5w7ht9khve still serves the previously approved Salvage Run release. Do not deploy or publish this update without asking the creator immediately before each OpenGame command: updates to a live game publish automatically after review. The current package is ready for that separate approval.
+
+## Alpine foliage revision (0.7.1)
+
+The cone-stack forest is replaced with six original conifer branch kits: tapered bark trunks, exposed curved branches, irregular three-plane needle sprays and a shared cutout atlas. Filled macro-fronds preserve foliage at a distance, while individual needle strokes add close detail. Main, depth and distance materials share matching cutouts and bounded wind. The 154-tree forest is clustered by scale and age, including four staged mature trees near the first cameras.
+
+Four weathered rock variants, lower-scree grass and baked gravel/needle litter add smaller-scale ground detail. Branch geometry stays outside the supported driving ribbon. This revision changes environment art and fixes standalone HTML bundling; the mountain delivery mechanics are retained.

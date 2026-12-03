@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import {roadAt,mountainHeight,MOUNTAIN} from './mountain-course.js?v=0.7.0';
+import {createMountainForest} from './mountain-foliage.js?v=0.7.1';
+import {roadAt,mountainHeight,MOUNTAIN} from './mountain-course.js?v=0.7.1';
 
 // The route module is the only authority for the ridden surface. Everything
 // outside that ribbon is an unreachable cliff, valley or distant mountain.
@@ -13,14 +14,17 @@ export function createMountainEnvironment(scene){
     const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),image=g.createImageData(512,512);
     for(let y=0;y<512;y++)for(let x=0;x<512;x++){const n=noise(x*.11,y*.11),strata=Math.sin(y*.075+Math.sin(x*.021)*2.6)*.5+.5,fine=random()-.5,i=(y*512+x)*4;const value=type==='trail'?148+n*20+fine*9:125+n*30+strata*12+fine*8;image.data[i]=clamp(value+(type==='trail'?7:4),0,255);image.data[i+1]=clamp(value+(type==='trail'?4:7),0,255);image.data[i+2]=clamp(value-(type==='trail'?7:0),0,255);image.data[i+3]=255;}
     g.putImageData(image,0,0);if(type==='rock')for(let k=0;k<24;k++){let x=random()*512,y=random()*512;g.strokeStyle=k%3?'rgba(45,57,57,.15)':'rgba(221,220,194,.16)';g.lineWidth=1+random()*2;g.beginPath();g.moveTo(x,y);for(let j=0;j<7;j++){x+=10+random()*18;y+=(random()-.5)*16;g.lineTo(x,y);}g.stroke();}
+    if(type==='trail'){
+      // Small baked gravel gives the driven surface a readable physical scale.
+      for(let i=0;i<2400;i++){const x=random()*512,y=random()*512,r=.7+random()*2.3;g.beginPath();g.ellipse(x+.6,y+.8,r,r*.6,random()*3,0,Math.PI*2);g.fillStyle='rgba(45,49,43,.16)';g.fill();g.beginPath();g.ellipse(x,y,r*.85,r*.5,random()*3,0,Math.PI*2);g.fillStyle=random()>.48?'rgba(215,211,185,.27)':'rgba(96,105,91,.19)';g.fill();}
+      for(let i=0;i<210;i++){const x=random()*512,y=random()*512;g.beginPath();g.moveTo(x,y);g.lineTo(x+2+random()*5,y+3+random()*5);g.strokeStyle='rgba(100,81,52,.16)';g.lineWidth=.65;g.stroke();}
+    }
     const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t;
   }
   const rockMap=surfaceMap('rock'),trailMap=surfaceMap('trail');
   const rockMaterial=new THREE.MeshStandardMaterial({color:'#f0f1eb',map:rockMap,bumpMap:rockMap,bumpScale:.055,roughness:.96,metalness:0,vertexColors:true});
-  const trailMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',map:trailMap,bumpMap:trailMap,bumpScale:.025,roughness:.97,metalness:0,vertexColors:true});
+  const trailMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',map:trailMap,bumpMap:trailMap,bumpScale:.038,roughness:.97,metalness:0,vertexColors:true});
   const snowMaterial=new THREE.MeshStandardMaterial({color:'#e1e9e6',roughness:.95,metalness:0});
-  const pineMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.94,metalness:0,vertexColors:true});
-  const trunkMaterial=new THREE.MeshStandardMaterial({color:'#685e4e',roughness:.96});
   const timber=new THREE.MeshStandardMaterial({color:'#817760',roughness:.9});
   const orange=new THREE.MeshStandardMaterial({color:'#d99254',roughness:.83}),cream=new THREE.MeshStandardMaterial({color:'#eee1b9',roughness:.84});
   function mesh(geometry,material,name){const o=new THREE.Mesh(geometry,material);o.name=name;o.castShadow=o.receiveShadow=true;root.add(o);return o;}
@@ -47,11 +51,31 @@ export function createMountainEnvironment(scene){
   for(const data of [[-118,-32,-75,145,70,125,1],[126,-95,-80,171,75,115,4],[-125,-220,-65,168,75,110,7],[130,-275,-70,194,90,130,10],[-30,-362,-45,205,102,103,13],[-245,-165,-100,205,95,155,17],[255,-225,-110,235,105,150,19]])massif(...data);
   const dummy=new THREE.Object3D();function instanced(g,m,items,name){const o=new THREE.InstancedMesh(g,m,items.length);o.name=name;items.forEach((p,i)=>{dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(p.rx||0,p.ry||0,p.rz||0);dummy.scale.set(p.sx??p.s??1,p.sy??p.s??1,p.sz??p.s??1);dummy.updateMatrix();o.setMatrixAt(i,dummy.matrix);if(p.color)o.setColorAt(i,new THREE.Color(p.color));});o.castShadow=o.receiveShadow=true;o.userData.nocollide='Natural dressing outside the real trail footprint.';root.add(o);return o;}
   const boulderGeo=new THREE.IcosahedronGeometry(1,1);const bp=boulderGeo.attributes.position;for(let i=0;i<bp.count;i++){const x=bp.getX(i),y=bp.getY(i),z=bp.getZ(i),r=.95+.05*Math.sin(x*11+y*17+z*13);bp.setXYZ(i,x*r,y*r,z*r);}boulderGeo.computeVertexNormals();
-  const boulders=[],treeTrunks=[],pineLayers=[[],[],[]];
-  for(let i=0;i<185;i++){const z=rows[Math.floor(random()*rows.length)],r=roadAt(z);if(r.gap)continue;const side=random()<.5?-1:1,size=.5+random()*2.3,distance=1.5+size*1.3+random()*17,x=r.x+side*(r.halfWidth+distance),y=cliffY(side,z,distance)-size*.28;boulders.push({x,y,z,sx:size,sy:size*(.7+random()*.6),sz:size*(.75+random()*.55),ry:random()*6,rx:random()*.6,color:y>48?'#cbd4cf':random()>.5?'#8e9a8d':'#7f8a85'});}
-  instanced(boulderGeo,rockMaterial,boulders,'Embedded cliff outcrops');
-  for(let i=0;i<190;i++){const z=rows[Math.floor(random()*rows.length)],r=roadAt(z);if(r.gap||r.height>43)continue;const side=random()<.5?-1:1,height=5+random()*7,width=height*.18,distance=width+1.1+random()*12,x=r.x+side*(r.halfWidth+distance),base=cliffY(side,z,distance)-.12;treeTrunks.push({x,y:base+height*.38,z,sx:.13+height*.009,sy:height*.76,sz:.13+height*.009});for(let layer=0;layer<3;layer++)pineLayers[layer].push({x,y:base+height*(.44+layer*.19),z,sx:width*(1-layer*.2),sy:height*(.6-layer*.1),sz:width*(1-layer*.2),ry:random()*6});}
-  instanced(new THREE.CylinderGeometry(1,1,1,7),trunkMaterial,treeTrunks,'Lower-slope pine trunks');for(let layer=0;layer<3;layer++){const geo=new THREE.ConeGeometry(1,1,9,1),pos=geo.attributes.position,color=[];for(let i=0;i<pos.count;i++){const t=pos.getY(i)+.5,c=new THREE.Color(layer===0?'#344b43':layer===1?'#3c584d':'#496453');c.multiplyScalar(.85+t*.2);color.push(c.r,c.g,c.b);}geo.setAttribute('color',new THREE.Float32BufferAttribute(color,3));instanced(geo,pineMaterial,pineLayers[layer],'Layered evergreen crown');}
+  const boulders=[],forestPlacements=[];
+  for(let i=0;i<170;i++){const z=rows[Math.floor(random()*rows.length)],r=roadAt(z);if(r.gap)continue;const side=random()<.5?-1:1,size=.5+random()*2.3,distance=1.5+size*1.3+random()*17,x=r.x+side*(r.halfWidth+distance),y=cliffY(side,z,distance)-size*.28;boulders.push({x,y,z,sx:size,sy:size*(.7+random()*.6),sz:size*(.75+random()*.55),ry:random()*6,rx:random()*.6,color:y>48?'#cbd4cf':random()>.5?'#b4b6a4':'#a3aca5'});}
+  function weatheredRock(seed){const g=new THREE.IcosahedronGeometry(1,2),p=g.attributes.position,colors=[],uv=[];for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),r=1+Math.sin(x*4.1+z*3.3+seed)*.075+Math.sin(y*8.2-z*2.4)*.045,strata=Math.sin(y*15+z*1.5+seed)*.025;const xx=x*r+strata,yy=y*r,zz=z*r;p.setXYZ(i,xx,yy,zz);const top=clamp((yy+.35)/1.35,0,1),moss=clamp(Math.sin(xx*8+zz*6+seed)*.5,0,.3);const c=new THREE.Color('#79857f').lerp(new THREE.Color('#c9c7b1'),top*.7);c.lerp(new THREE.Color('#78876c'),moss*(1-top));colors.push(c.r,c.g,c.b);uv.push(xx*.6+zz*.2,yy*.9);}g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g;}
+  for(let i=0;i<4;i++)instanced(weatheredRock(i*2.1+1),rockMaterial,boulders.filter((_,j)=>j%4===i),'Weathered alpine rock / variant '+i);
+  // Cluster species and ages rather than repeating equal trees along the road.
+  const groves=Array.from({length:12},(_,i)=>({z:10-i*9+(random()-.5)*8,side:i%3===0?-1:1,distance:3+random()*8}));
+  for(let i=0;i<150;i++){
+    const grove=groves[i%groves.length],z=grove.z+(random()-.5)*14,r=roadAt(z);if(r.gap||r.height>43||z>16)continue;
+    const height=4.8+Math.pow(random(),.7)*7.2,width=height*(.17+random()*.055),side=random()<.13?-grove.side:grove.side;
+    const distance=Math.max(width+.9,grove.distance+(random()-.5)*6),x=r.x+side*(r.halfWidth+distance),y=cliffY(side,z,distance)-.08;
+    forestPlacements.push({x,y,z,height,width,rotation:random()*Math.PI*2,variant:i%6});
+  }
+  // Sparse bent grass on lower scree breaks the bare geometric road edge.
+  const grassPositions=[],grassColors=[];for(let blade=0;blade<22;blade++){
+    const angle=random()*Math.PI*2,bx=(random()-.5)*.6,bz=(random()-.5)*.6,h=.18+random()*.38,w=.014+random()*.02;
+    for(let step=0;step<3;step++){const t0=step/3,t1=(step+1)/3,point=(t,side)=>[bx+Math.sin(angle)*t*t*.18+Math.cos(angle)*w*(1-t)*side,h*t,bz+Math.cos(angle)*t*t*.18-Math.sin(angle)*w*(1-t)*side];
+      for(const q of [point(t0,-1),point(t0,1),point(t1,-1),point(t0,1),point(t1,1),point(t1,-1)]){grassPositions.push(...q);const color=new THREE.Color('#4f6650').lerp(new THREE.Color('#b7b389'),q[1]/h*.85);grassColors.push(color.r,color.g,color.b);}
+    }
+  }
+  const grassGeo=new THREE.BufferGeometry();grassGeo.setAttribute('position',new THREE.Float32BufferAttribute(grassPositions,3));grassGeo.setAttribute('color',new THREE.Float32BufferAttribute(grassColors,3));grassGeo.computeVertexNormals();
+  const grass=[];for(let i=0;i<125;i++){const z=12-random()*113,r=roadAt(z);if(r.gap||r.height>35)continue;const side=random()>.5?1:-1,d=.18+random()*.42,x=r.x+side*(r.halfWidth+d);grass.push({x,y:cliffY(side,z,d)-.03,z,s:.65+random()*.65,ry:random()*6});}
+  instanced(grassGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96,side:THREE.DoubleSide}),grass,'Scree grass and dry alpine tufts');
+  // Deliberately staged mature trees let the branch work read from the first camera.
+  for(const [z,side,variant]of [[7,1,0],[-7,-1,2],[-19,1,4],[-34,-1,1]]){const r=roadAt(z),height=12.5,width=2.35,distance=width+.75;forestPlacements.push({x:r.x+side*(r.halfWidth+distance),y:cliffY(side,z,distance)-.06,z,height,width,rotation:side*.8+variant,variant});}
+  const forest=createMountainForest(root,forestPlacements);root.userData.forest=forest.stats;
   // Solid edge stakes sit outside the supported width. No fake on-road rocks.
   const stakes=[],reflectors=[];for(let z=12;z>-194;z-=7.5){const r=roadAt(z);if(r.gap)continue;for(const side of [-1,1]){const x=r.x+side*(r.halfWidth+.09),y=cliffY(side,z,.09);stakes.push({x,y:y+.48,z,sx:.075,sy:.96,sz:.075});reflectors.push({x,y:y+.89,z,sx:.11,sy:.13,sz:.11,color:side<0?'#e8dfbf':'#d89b65'});}}
   instanced(new THREE.BoxGeometry(1,1,1),timber,stakes,'Trail edge stakes');instanced(new THREE.BoxGeometry(1,1,1),cream,reflectors,'Cream and amber reflectors');
@@ -65,7 +89,7 @@ export function createMountainEnvironment(scene){
   const warningPositions=new THREE.Float32BufferAttribute(new Float32Array(82*3),3),warningIndices=[];for(let i=0;i<40;i++){const n=i*2;warningIndices.push(n,n+2,n+1,n+2,n+3,n+1);}warningGeometry.setAttribute('position',warningPositions);warningGeometry.setIndex(warningIndices);
   function warningRing(w){for(let i=0;i<=40;i++){const a=i*Math.PI/20;for(let band=0;band<2;band++){const r=1.1+band*.09,x=w.x+Math.cos(a)*r,z=w.z+Math.sin(a)*r;warningPositions.setXYZ(i*2+band,x,mountainHeight(x,z)+.035,z);}}warningPositions.needsUpdate=true;warningGeometry.computeBoundingSphere();}
 
-  return {root,road,materials:{rockMaterial,trailMaterial,snowMaterial},update(dt,state={}){const time=state.time||0,wind=typeof state.wind==='number'?Math.abs(state.wind):Math.hypot(state.wind?.x||0,state.wind?.z||0);for(const {flag,base,phase}of flagItems){const positions=flag.geometry.attributes.position;for(let i=0;i<positions.count;i++){const x=base[i*3],y=base[i*3+1];positions.setXYZ(i,x,y+Math.sin(time*3.4+phase+x*3)*x*.025,base[i*3+2]+Math.sin(time*(3+Math.min(wind,2))+phase-x*6)*x*.105);}positions.needsUpdate=true;flag.geometry.computeVertexNormals();}const rocks=state.rocks||[];for(let i=0;i<rockPool.length;i++){const rock=rockPool[i],data=rocks[i];rock.visible=!!data;if(data){rock.position.set(data.x,data.y,data.z);rock.scale.setScalar(data.radius||.6);rock.rotation.set(time*1.1+i,time*.7+i*.6,time*.45);}}warning.visible=!!state.rockWarning;if(state.rockWarning){warningRing(state.rockWarning);warningMaterial.opacity=.42+Math.sin((state.rockWarning.age??time)*6)*.16;}}};
+  return {root,road,materials:{rockMaterial,trailMaterial,snowMaterial},update(dt,state={}){forest.update?.(dt,state);const time=state.time||0,wind=typeof state.wind==='number'?Math.abs(state.wind):Math.hypot(state.wind?.x||0,state.wind?.z||0);for(const {flag,base,phase}of flagItems){const positions=flag.geometry.attributes.position;for(let i=0;i<positions.count;i++){const x=base[i*3],y=base[i*3+1];positions.setXYZ(i,x,y+Math.sin(time*3.4+phase+x*3)*x*.025,base[i*3+2]+Math.sin(time*(3+Math.min(wind,2))+phase-x*6)*x*.105);}positions.needsUpdate=true;flag.geometry.computeVertexNormals();}const rocks=state.rocks||[];for(let i=0;i<rockPool.length;i++){const rock=rockPool[i],data=rocks[i];rock.visible=!!data;if(data){rock.position.set(data.x,data.y,data.z);rock.scale.setScalar(data.radius||.6);rock.rotation.set(time*1.1+i,time*.7+i*.6,time*.45);}}warning.visible=!!state.rockWarning;if(state.rockWarning){warningRing(state.rockWarning);warningMaterial.opacity=.42+Math.sin((state.rockWarning.age??time)*6)*.16;}}};
 }
 
 

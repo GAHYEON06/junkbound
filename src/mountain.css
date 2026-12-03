@@ -13,3 +13,5 @@
 .menu-objective{background:#f0e7d5e8;border-radius:6px;padding:8px 10px;text-shadow:none;color:#46675d;font-size:12px}.objective-panel{width:calc(288 * var(--u));max-width:29vw}.objective-panel>p{font-size:calc(11 * var(--u))}.objective-panel h2{font-size:calc(15 * var(--u))}.first-run{left:calc(25 * var(--u));bottom:calc(160 * var(--u));transform:none;width:245px;max-width:29vw;padding:11px 30px 11px 13px}.first-run strong{font-size:11px}.first-run p{font-size:10px}.title-caption{color:#fff4dd;text-shadow:0 1px 4px #1b333daa}
 @media(max-width:900px){.objective-panel{width:280px;max-width:44vw}.first-run{left:20px;bottom:155px;max-width:33vw;width:220px}.first-run strong{font-size:10px}.first-run p{font-size:9px}}
 @media(max-height:600px){.first-run{display:none}.objective-panel{max-width:34vw}}
+
+.title-caption{right:6%;max-width:32vw}.title-caption p{font-size:clamp(12px,1.3vw,17px);white-space:normal;overflow-wrap:break-word}

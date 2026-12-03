@@ -1,8 +1,8 @@
 // Cargo mountain controller: fixed stepping, true contact poses and real drop-offs.
-import {PARTS} from './parts.js?v=0.7.0';
-export {PARTS} from './parts.js?v=0.7.0';
-import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainSlope,onMountainRoad,mountainLayout} from './mountain-course.js?v=0.7.0';
-import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter,rigSupportHeight,PART_BOUNDS} from './attachments.js?v=0.7.0';
+import {PARTS} from './parts.js?v=0.7.1';
+export {PARTS} from './parts.js?v=0.7.1';
+import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainSlope,onMountainRoad,mountainLayout} from './mountain-course.js?v=0.7.1';
+import {getAttachmentCandidate,pickupPose,setPickupPose,pickupFloorOffset,mountedWorldPose,rigFootprint,rigVerticalBounds,resolveLooseContacts,transformDirection,partMassCenter,rigSupportHeight,PART_BOUNDS} from './attachments.js?v=0.7.1';
 function looseSupport(p,position=p.position){
  const b=PART_BOUNDS[p.type];let floor=-120;for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){const d=transformDirection(p.rotation,{x,y,z}),wx=position.x+d.x,wz=position.z+d.z;if(onMountainRoad(wx,wz))floor=Math.max(floor,mountainHeight(wx,wz)-d.y+.025);}return floor;
 }

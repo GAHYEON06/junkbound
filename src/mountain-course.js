@@ -1,5 +1,5 @@
 // A single route definition drives terrain, scenery, cargo placement and support.
-import {createRng,normalizeSeed} from './levels.js?v=0.7.0';
+import {createRng,normalizeSeed} from './levels.js?v=0.7.1';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const POINTS=[
  [16,0,0,5],[0,0,0,5],[-22,5,-2,3.8],[-40,10,-4,4.2],[-54,18,0,2.5],[-69,24,4,1.9],[-82,26,2,4.2],[-96,32,-2,3.2],[-104,33.4,-2.3,3.3],[-122,41,-3,4.2],[-140,53,2,2.6],[-152,57,2.8,3.1],[-161,59,1,3.1],[-172,64,-2,4.3],[-188,70,0,4.3],[-198,70,0,4.3]

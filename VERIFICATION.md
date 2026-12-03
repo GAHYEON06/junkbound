@@ -1,4 +1,4 @@
-# Verification - JUNKBOUND 0.7.0
+# Verification - JUNKBOUND 0.7.1
 
 Tested 3 December 2026. Current build: Summit of Scrap, the original contact-welded wheeled rig on a hazardous mountain. The temporary human-climbing prototype is not the active game.
 
@@ -35,3 +35,13 @@ No full manual browser summit, GPU FPS guarantee, mobile/gamepad parity, or huma
 The trail is sampled from the same mountain-course module as physics, including bank and gap boundaries. The environment contributor used actual Three.js raycasting over 816 trail samples and observed a maximum approximation error of about 0.0074 m; neither gap center contained a road triangle. Static roadside scenery is placed outside the supported lane.
 
 The OpenGame-only export includes local runtime dependencies and no standalone data-URL HTML. `opengame check . --build --json` passes with no blockers. The standalone file is a separate download. OpenGame hosting of this new version is pending explicit creator approval; the previously published release remains unchanged.
+
+## Forest revision evidence (0.7.1)
+
+The creator rejected the cone trees. Actual browser before/after views were reviewed, then the first replacement was rejected internally because thin needles vanished at distance. The final atlas adds opaque dark-green frond masses beneath individual needles, larger and tilted sprays, and end-on clusters. Crown geometry no longer uses cones.
+
+Independent CPU geometry audit: 154/154 trees including all four mature foreground placements, six variants, 12 forest color batches, 237,861 instanced triangles, finite attributes, and a minimum tested branch/card-to-road clearance of about 0.872 m. Maximum wind displacement is much smaller than that margin. Main/depth/distance shaders share matching cutouts and sway. These metrics establish bounds and resources, not an artistic quality score or measured frame rate.
+
+The local game and the single-file HTML were opened in a real WebGL browser. Menus reached an enabled Start climb state; actual keyboard input entered play and pause. Final captures showed textured fronds, branches, irregular forest spacing, gravel and scree grass without browser warning/error logs. Before/after and play screenshots are in outputs/JUNKBOUND_Forest_*.jpg.
+
+`npm test` still passes all 64 checks. The standalone build now replaces the dynamic main import and the complete versioned Three.js import-map target. It was verified over HTTP, not through the file: protocol. OpenGame packaging excludes that separate single-file artifact and is checked independently. No OpenGame deploy/publish was run.
