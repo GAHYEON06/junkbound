@@ -45,3 +45,12 @@ Independent CPU geometry audit: 154/154 trees including all four mature foregrou
 The local game and the single-file HTML were opened in a real WebGL browser. Menus reached an enabled Start climb state; actual keyboard input entered play and pause. Final captures showed textured fronds, branches, irregular forest spacing, gravel and scree grass without browser warning/error logs. Before/after and play screenshots are in outputs/JUNKBOUND_Forest_*.jpg.
 
 `npm test` still passes all 64 checks. The standalone build now replaces the dynamic main import and the complete versioned Three.js import-map target. It was verified over HTTP, not through the file: protocol. OpenGame packaging excludes that separate single-file artifact and is checked independently. No OpenGame deploy/publish was run.
+
+
+## 0.7.2 trail revision
+
+68 tests pass, including 14 mountain tests. The unchanged normal-input controller delivered contact-welded extinguisher and fridge (19 kg) across both gaps for seeds 14, 71 and 2026: 57.442 game seconds, 213.574 m, zero falls, zero floor penetration. Rockfall damage was repaired at a shelter; these are automated route results, not a manual full ascent or a human difficulty estimate.
+
+Independent actual-geometry audit: 13,376 road triangles, maximum sampled support disagreement 0.002982 m, no triangles over jump voids, no road/cliff seam mismatch, no inverted gap-cap columns. All 376 scree instances remain outside support, minimum tested vertex clearance 0.149 m.
+
+Actual Chrome WebGL boot and initial refrigerator welding/driving checked; no warning/error console messages. Full manual summit and real-device frame pacing remain unverified. OpenGame local check accepts 15 runtime files with no findings. OpenGame live release was not changed.

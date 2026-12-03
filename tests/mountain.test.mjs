@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createMountainSimulation} from '../src/mountain-simulation.js';
-import {MOUNTAIN,roadAt,mountainHeight,mountainGround} from '../src/mountain-course.js';
-import {mountedWorldPose,pickupPose,rigSupportHeight} from '../src/attachments.js';
+import {MOUNTAIN,roadAt,mountainHeight,mountainGround,mountainLayout} from '../src/mountain-course.js';
+import {mountedWorldPose,pickupPose,rigSupportHeight,PART_BOUNDS,transformDirection} from '../src/attachments.js';
 const advance=(sim,n,input={})=>{for(let i=0;i<n;i++)sim.update(1/120,input);};
 const fixture=(type,x=0,y=.4,z=0)=>({id:'fixture-'+type,type,position:{x,y,z},rotation:{x:0,y:0,z:0},contact:{parentId:'chassis',point:{x,y,z},normal:{x:1,y:0,z:0}}});
 const fresh=()=>{const s=createMountainSimulation({seed:14});s.start();return s;};
@@ -57,4 +57,29 @@ function climbNormally(seed=14,{jumpGaps=true}={}){
 
 test('normal input contact-welded wheeled rigs clear seeds 14, 71 and 2026 and unlock the next course',()=>{
  for(const seed of [14,71,2026]){const {sim,jumps,events,maxFloorError,trace}=climbNormally(seed),s=sim.state;assert.equal(s.phase,'won',JSON.stringify({z:s.position.z,x:s.position.x,y:s.position.y,time:s.time,falls:s.falls,health:s.health,trace}));assert.ok(s.salvageMass>=s.targetCargoMass);assert.ok(s.attached.some(p=>p.type==='fridge'));assert.ok(s.stats.boostTime>0);assert.equal(s.checkpointIndex,MOUNTAIN.camps.length-1);assert.ok(s.attached.length>0);assert.equal(s.attached[0].type,'extinguisher');assert.ok(s.attached[0].contact.parentId);assert.ok(jumps>=2);assert.ok(s.stats.distance>195);assert.ok(maxFloorError<1e-6);assert.ok(events.some(e=>e.type==='checkpoint'));const evidence={seed:s.seed,level:s.level,time:Number(s.time.toFixed(3)),health:s.health,falls:s.falls,cargoKg:s.salvageMass,targetKg:s.targetCargoMass,distance:Number(s.stats.distance.toFixed(3)),parts:s.attached.map(p=>p.type),jumps,maxFloorError,trace};const oldSeed=s.seed,score=s.totalScore;assert.equal(sim.nextLevel().ok,true);assert.equal(s.level,2);assert.notEqual(s.seed,oldSeed);assert.equal(s.totalScore,score);assert.equal(s.phase,'playing');console.log('MOUNTAIN_INPUT_ONLY_EVIDENCE '+JSON.stringify({...evidence,score}));}
+});
+
+
+test('ordinary uphill survey nodes keep a continuous nonzero grade instead of flattening',()=>{
+ const epsilon=.001;
+ for(let i=1;i<MOUNTAIN.points.length-1;i++){const previous=MOUNTAIN.points[i-1],point=MOUNTAIN.points[i],next=MOUNTAIN.points[i+1],z=point[0];
+  const uphillBefore=(roadAt(z).height-roadAt(z+epsilon).height)/epsilon,uphillAfter=(roadAt(z-epsilon).height-roadAt(z).height)/epsilon;
+  assert.ok(Math.abs(uphillBefore-uphillAfter)<.001,'grade discontinuity at '+z);
+  if(previous[1]<point[1]&&point[1]<next[1])assert.ok(Math.min(uphillBefore,uphillAfter)>.08,'artificial flat landing at '+z);
+ }
+});
+test('the natural road channels preserve control bounds with continuous bends and widths',()=>{
+ for(let i=0;i<MOUNTAIN.points.length-1;i++){const a=MOUNTAIN.points[i],b=MOUNTAIN.points[i+1];for(let n=0;n<=30;n++){const z=a[0]+(b[0]-a[0])*n/30,r=roadAt(z);for(const [key,column]of [['height',1],['x',2],['halfWidth',3]])assert.ok(r[key]>=Math.min(a[column],b[column])-1e-8&&r[key]<=Math.max(a[column],b[column])+1e-8,key+' overshoot at '+z);}}
+ let last=roadAt(16).height;for(let z=15.9;z>=-198;z-=.1){const h=roadAt(z).height;assert.ok(h>=last-1e-8);last=h;}
+ const epsilon=.001;for(const point of MOUNTAIN.points.slice(1,-1))for(const key of ['x','halfWidth']){const z=point[0],before=(roadAt(z)[key]-roadAt(z+epsilon)[key])/epsilon,after=(roadAt(z-epsilon)[key]-roadAt(z)[key])/epsilon;assert.ok(Math.abs(before-after)<.002,key+' bend has a join at '+z);}
+});
+test('the narrower base and preserved shelters still support real starter and camp part footprints',()=>{
+ assert.equal(roadAt(12).halfWidth,3.6);assert.equal(roadAt(-69).halfWidth,1.9);
+ for(const camp of MOUNTAIN.camps.slice(1))assert.ok(roadAt(camp.z).halfWidth>=4.2-1e-8);
+ for(let seed=0;seed<100;seed++)for(const p of mountainLayout(1,seed).pickups){const bounds=PART_BOUNDS[p.type];for(const x of [bounds.min.x,bounds.max.x])for(const z of [bounds.min.z,bounds.max.z]){const offset=transformDirection({y:p.rotationY},{x,y:0,z}),wx=p.x+offset.x,wz=p.z+offset.z,r=roadAt(wz);assert.ok(Math.abs(wx-r.x)<r.halfWidth,'pickup overhangs the supported trail: '+p.id);}}
+});
+test('bank joins are smooth and both authored jump voids remain unchanged',()=>{
+ const epsilon=.001;for(const z of [-49,-76,-128,-151]){assert.ok(Math.abs(roadAt(z).bank)<1e-9);assert.ok(Math.abs((roadAt(z-epsilon).bank-roadAt(z+epsilon).bank)/(2*epsilon))<1e-4);}
+ assert.deepEqual(MOUNTAIN.gaps,[{near:-99,far:-103.2},{near:-157,far:-160}]);
+ for(const gap of MOUNTAIN.gaps){const z=(gap.near+gap.far)/2,r=roadAt(z);assert.equal(r.gap,true);assert.equal(mountainGround(r.x,z),-120);assert.equal(roadAt(gap.near).gap,false);assert.equal(roadAt(gap.far).gap,false);const rise=roadAt(gap.far).height-roadAt(gap.near).height;assert.ok(rise>0&&rise<.8,'landing lip became an unreachable uphill wall');}
 });
