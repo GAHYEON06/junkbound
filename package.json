@@ -1,9 +1,9 @@
 {
   "name": "junkbound",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "A treacherous 3D cliff ascent. Find your line. Earn every metre.",
+  "description": "Haul a contact-welded junk machine up a treacherous mountain. Every part changes weight and balance.",
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",

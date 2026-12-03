@@ -1,13 +1,13 @@
 {
   "$schema": "https://opengame.io/schema/opengame.json",
-  "title": "JUNKBOUND - Above the Storm",
+  "title": "JUNKBOUND - Summit of Scrap",
   "tagline": "auto",
-  "description": "Climb a wall of broken stone. Link chalk-marked holds, leap across gaps, shelter on narrow camp ledges, and survive rockfall and crosswinds on your way above the storm.",
+  "description": "Build a ridiculous scrap machine and haul 18 kg of salvage to an alpine summit. Weld objects where they touch, manage weight and balance, and conquer steep climbs, exposed ridges, broken spans and mountain wind.",
   "genre": "auto",
   "kind": "game",
   "build": {
     "command": "node scripts/build-opengame.mjs",
-    "output": "cliff-export"
+    "output": "mountain-export"
   },
   "controls": "auto",
   "players": {
